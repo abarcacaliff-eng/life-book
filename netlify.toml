@@ -1,2 +1,17 @@
 [build]
   publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  included_files = ["data/tips.json"]
+
+[[redirects]]
+  from = "/api/tips"
+  to = "/.netlify/functions/tips"
+  status = 200
+
+[[redirects]]
+  from = "/api/tips/*"
+  to = "/.netlify/functions/tips/:splat"
+  status = 200

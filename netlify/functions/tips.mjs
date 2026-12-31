@@ -1,0 +1,146 @@
+import { getStore } from '@netlify/blobs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const STORE_NAME = 'life-book-data';
+const TIPS_KEY = 'tips-v1';
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store'
+    }
+  });
+}
+
+async function loadSeedTips() {
+  const candidates = [
+    path.resolve(process.cwd(), 'data/tips.json'),
+    path.resolve(process.cwd(), 'public/seed-tips.json')
+  ];
+  for (const filePath of candidates) {
+    try {
+      const raw = await fs.readFile(filePath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // 尝试下一个路径
+    }
+  }
+  return [];
+}
+
+async function getAllTips(store) {
+  const existing = await store.get(TIPS_KEY, { type: 'json' });
+  if (Array.isArray(existing)) return existing;
+  const seed = await loadSeedTips();
+  await store.setJSON(TIPS_KEY, seed);
+  return seed;
+}
+
+function extractTipId(pathname) {
+  const patterns = [
+    /^\/api\/tips\/([^/]+)$/,
+    /^\/\.netlify\/functions\/tips\/([^/]+)$/
+  ];
+  for (const re of patterns) {
+    const m = re.exec(pathname);
+    if (m) return decodeURIComponent(m[1]);
+  }
+  return null;
+}
+
+export default async (req) => {
+  try {
+    const store = getStore(STORE_NAME);
+    const url = new URL(req.url);
+    const tipId = extractTipId(url.pathname);
+
+    if (req.method === 'GET' && !tipId) {
+      const tips = await getAllTips(store);
+      return jsonResponse({ tips });
+    }
+
+    if (req.method === 'POST' && !tipId) {
+      const body = await req.json();
+      const title = String(body.title || '').trim();
+      const steps = Array.isArray(body.steps)
+        ? body.steps.map(s => String(s).trim()).filter(Boolean)
+        : [];
+      if (!title || steps.length === 0) {
+        return jsonResponse({ error: '请填写标题和至少一条步骤' }, 400);
+      }
+
+      const validCats = ['clean', 'reuse', 'cook', 'fix'];
+      const cat = validCats.includes(body.cat) ? body.cat : 'reuse';
+      const needs = Array.isArray(body.needs)
+        ? body.needs.map(s => String(s).trim()).filter(Boolean)
+        : [];
+      const keywords = Array.isArray(body.keywords)
+        ? body.keywords.map(s => String(s).trim()).filter(Boolean)
+        : [title];
+      const sourceUrl = String(body.sourceUrl || '').trim();
+      const image = typeof body.imageDataUrl === 'string' && body.imageDataUrl.startsWith('data:image/')
+        ? body.imageDataUrl
+        : '';
+
+      const newTip = {
+        id: `t-${Date.now()}`,
+        cat,
+        title,
+        oneLine: String(body.oneLine || '').trim() || steps[0],
+        keywords,
+        kind: 'steps',
+        needs,
+        steps,
+        reminder: String(body.reminder || '').trim(),
+        sourceLabel: sourceUrl ? '查看保存的原视频/文章链接' : '',
+        sourceUrl,
+        image,
+        isPrivate: Boolean(body.isPrivate),
+        saved: true,
+        createdAt: new Date().toISOString()
+      };
+
+      const tips = await getAllTips(store);
+      tips.unshift(newTip);
+      await store.setJSON(TIPS_KEY, tips);
+      return jsonResponse({ tip: newTip }, 201);
+    }
+
+    if (req.method === 'PATCH' && tipId) {
+      const body = await req.json();
+      const tips = await getAllTips(store);
+      const idx = tips.findIndex(t => t.id === tipId);
+      if (idx === -1) return jsonResponse({ error: '未找到该条记录' }, 404);
+
+      const cur = tips[idx];
+      if (typeof body.saved === 'boolean') cur.saved = body.saved;
+      if (typeof body.isPrivate === 'boolean') cur.isPrivate = body.isPrivate;
+      if (typeof body.title === 'string' && body.title.trim()) cur.title = body.title.trim();
+      if (typeof body.oneLine === 'string') cur.oneLine = body.oneLine.trim();
+      if (Array.isArray(body.steps) && body.steps.length) {
+        cur.steps = body.steps.map(s => String(s).trim()).filter(Boolean);
+      }
+      if (typeof body.reminder === 'string') cur.reminder = body.reminder.trim();
+
+      await store.setJSON(TIPS_KEY, tips);
+      return jsonResponse({ tip: cur });
+    }
+
+    if (req.method === 'DELETE' && tipId) {
+      const tips = await getAllTips(store);
+      const next = tips.filter(t => t.id !== tipId);
+      if (next.length === tips.length) return jsonResponse({ error: '未找到该条记录' }, 404);
+      await store.setJSON(TIPS_KEY, next);
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ error: '不支持的请求' }, 405);
+  } catch (err) {
+    console.error('Netlify tips function error:', err);
+    return jsonResponse({ error: '云端读写失败，请稍后重试' }, 500);
+  }
+};

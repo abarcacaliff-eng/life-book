@@ -494,6 +494,30 @@ function initTheme() {
   applyTheme(saved === 'dark' ? 'dark' : 'light');
 }
 
+function compressImageFile(file, maxWidth = 960, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = ev => {
+      const img = new Image();
+      img.onerror = () => resolve(String(ev.target?.result || ''));
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(ev.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function bindEvents() {
   document.getElementById('btn-theme-toggle').addEventListener('click', () => {
     const cur = document.documentElement.getAttribute('data-theme');
@@ -529,21 +553,21 @@ function bindEvents() {
     btn.addEventListener('click', () => openCategory(btn.dataset.cat));
   });
 
-  document.getElementById('add-image').addEventListener('change', e => {
+  document.getElementById('add-image').addEventListener('change', async e => {
     const file = e.target.files?.[0];
     if (!file) {
       pendingImageDataUrl = '';
       document.getElementById('add-image-preview').classList.add('hidden');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = ev => {
-      pendingImageDataUrl = String(ev.target?.result || '');
+    try {
+      pendingImageDataUrl = await compressImageFile(file);
       const preview = document.getElementById('add-image-preview');
       preview.src = pendingImageDataUrl;
       preview.classList.remove('hidden');
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      showToast('图片读取失败，请换一张重试');
+    }
   });
 }
 
