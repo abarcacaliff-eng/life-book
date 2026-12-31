@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>生活这本书</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+
+    <!-- ==================== 视图 1：首页 ==================== -->
+    <section id="view-home" class="view view-enter">
+      <header class="top-header">
+        <h1 class="app-title">生活这本书</h1>
+        <div class="header-actions">
+          <button id="btn-theme-toggle" class="icon-pill-btn" type="button" title="切换浅色/深色模式" aria-label="切换浅色/深色模式">
+            🌙
+          </button>
+          <button id="btn-open-saved" class="pill-btn pill-secondary" type="button">
+            🔖 我的 (<span id="saved-count">0</span>)
+          </button>
+          <button id="btn-open-add" class="pill-btn pill-primary" type="button">
+            + 记办法
+          </button>
+        </div>
+      </header>
+
+      <!-- 大搜索框 + 4 个一键直达高频热词 -->
+      <div class="search-block">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="home-search" type="text" autocomplete="off"
+            placeholder="搜遇到的小麻烦，或手头东西（如：油渍、选胶、奶茶袋）" />
+          <button id="home-search-clear" class="search-clear hidden" type="button">清除</button>
+        </div>
+
+        <div id="quick-chips" class="quick-chips">
+          <span class="quick-label">大家常搜：</span>
+          <button class="chip-btn" type="button" data-q="衣服油渍">衣服油渍</button>
+          <button class="chip-btn" type="button" data-q="装修选胶">装修选胶</button>
+          <button class="chip-btn" type="button" data-q="奶茶袋">奶茶袋</button>
+          <button class="chip-btn" type="button" data-q="冻肉解冻">冻肉解冻</button>
+        </div>
+      </div>
+
+      <!-- 搜索结果区 -->
+      <div id="search-results-area" class="section-block hidden"></div>
+
+      <!-- 默认首页主体 -->
+      <div id="home-default-area" class="home-body">
+        <!-- 对齐全网 4 大高频生活入口 -->
+        <div class="category-grid">
+          <button class="cat-card" type="button" data-cat="clean">
+            <span class="cat-icon-badge" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M5 19l.9 2.1L8 22l-2.1.9L5 25l-.9-2.1L2 22l2.1-.9L5 19z" transform="translate(0 -3)"/><path d="M19 15l.7 1.6L21.3 17.3l-1.6.7L19 19.6l-.7-1.6-1.6-.7 1.6-.7L19 15z"/></svg>
+            </span>
+            <span class="cat-title">清洁去污</span>
+            <span class="cat-desc">洗油渍、除霉、刷锅底</span>
+          </button>
+
+          <button class="cat-card" type="button" data-cat="reuse">
+            <span class="cat-icon-badge" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            </span>
+            <span class="cat-title">收纳与旧物</span>
+            <span class="cat-desc">奶茶袋、纸箱、理抽屉</span>
+          </button>
+
+          <button class="cat-card" type="button" data-cat="cook">
+            <span class="cat-icon-badge" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"/><path d="M5 11v4a7 7 0 0 0 14 0v-4"/><path d="M9 7V5"/><path d="M12 7V4"/><path d="M15 7V5"/></svg>
+            </span>
+            <span class="cat-title">做饭与食材</span>
+            <span class="cat-desc">剩料炒饭、解冻、防潮</span>
+          </button>
+
+          <button class="cat-card" type="button" data-cat="fix">
+            <span class="cat-icon-badge" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </span>
+            <span class="cat-title">装修与维修</span>
+            <span class="cat-desc">选胶对照、洗家电、小修</span>
+          </button>
+        </div>
+
+        <!-- 最常翻看列表 -->
+        <div class="section-block">
+          <h2 class="section-heading">最常翻看的办法</h2>
+          <div id="home-featured-list" class="list-group"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：分类列表页 ==================== -->
+    <section id="view-category" class="view view-enter hidden">
+      <nav class="sub-nav">
+        <button id="btn-cat-back" class="back-btn" type="button">
+          <span class="chevron" aria-hidden="true">‹</span>
+          <span>返回首页</span>
+        </button>
+        <button id="btn-export-backup" class="text-link hidden" type="button">
+          导出备份
+        </button>
+      </nav>
+
+      <div class="page-intro">
+        <h2 id="cat-title" class="page-title"></h2>
+        <p id="cat-desc" class="page-desc"></p>
+      </div>
+
+      <div id="cat-list" class="list-group"></div>
+    </section>
+
+    <!-- ==================== 视图 3：大字沉浸详情页 ==================== -->
+    <section id="view-detail" class="view view-enter hidden">
+      <nav class="sub-nav">
+        <button id="btn-detail-back" class="back-btn" type="button">
+          <span class="chevron" aria-hidden="true">‹</span>
+          <span id="detail-back-label">首页</span>
+        </button>
+
+        <button id="btn-detail-save" class="pill-btn" type="button"></button>
+      </nav>
+
+      <article id="detail-content" class="detail-card"></article>
+    </section>
+
+    <!-- ==================== 视图 4：记一个办法 ==================== -->
+    <section id="view-add" class="view view-enter hidden">
+      <nav class="sub-nav">
+        <button id="btn-add-cancel" class="back-btn" type="button">
+          <span class="chevron" aria-hidden="true">‹</span>
+          <span>取消</span>
+        </button>
+
+        <button id="btn-add-submit" class="pill-btn pill-primary" type="button">
+          存下来
+        </button>
+      </nav>
+
+      <div class="page-intro">
+        <h2 class="page-title">记一个好办法</h2>
+        <p class="page-desc">像写便条一样简单，存进本地后以后一搜就能找到</p>
+      </div>
+
+      <div class="form-card">
+        <label class="field">
+          <span class="field-label">是什么事，或者什么东西？</span>
+          <input id="add-title" class="text-input" type="text" placeholder="比如：玻璃果酱瓶用来装红豆防潮" />
+        </label>
+
+        <div class="field">
+          <span class="field-label">放进哪一类？</span>
+          <div id="add-cat-picker" class="cat-picker"></div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">具体怎么弄？（一行写一步）</span>
+          <textarea id="add-steps" class="textarea-input" rows="4"
+            placeholder="1. 用热水洗干净晾干&#10;2. 装进没吃完的红豆或花椒&#10;3. 盖紧盖子放橱柜里"></textarea>
+        </label>
+
+        <label class="field">
+          <span class="field-label field-muted">顺手提醒（没有可以不填）</span>
+          <input id="add-reminder" class="text-input" type="text" placeholder="比如：放橱柜第二层，顺手就能拿到" />
+        </label>
+
+        <label class="field">
+          <span class="field-label field-muted">原视频或文章链接（选填）</span>
+          <input id="add-source" class="text-input" type="url" placeholder="粘贴小红书、抖音或 B 站链接" />
+        </label>
+
+        <div class="field">
+          <span class="field-label field-muted">随手配一张照片（选填）</span>
+          <div class="upload-row">
+            <input id="add-image" type="file" accept="image/*" />
+            <img id="add-image-preview" class="upload-preview hidden" alt="预览图" />
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="add-private" type="checkbox" />
+          <span>仅自己可见（放进“我的”，不在公共列表中展示）</span>
+        </label>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 极简底部轻提示 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

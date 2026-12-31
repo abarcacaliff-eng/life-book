@@ -1,0 +1,557 @@
+const CATEGORY_META = {
+  clean: { title: '清洁去污', desc: '衣服沾油、水盆发霉、锅底烧黑，直接按步骤洗干净' },
+  reuse: { title: '收纳与旧物', desc: '舍不得扔的袋子、纸盒、小包装，都能派上用场' },
+  cook:  { title: '做饭与食材', desc: '冻肉解冻、剩料快手菜、大米防虫保鲜' },
+  fix:   { title: '装修与维修', desc: '装修选胶对照、家电拆洗、家里小修小补' },
+  saved: { title: '我存下来的', desc: '你收藏的办法和自己记下的私密便条都在这里' }
+};
+
+const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
+
+let tips = [];
+let useServerApi = false;
+let currentView = 'home';
+let activeCat = null;
+let activeTipId = null;
+let prevViewBeforeDetail = 'home';
+let checkedNeeds = {};
+let addSelectedCat = 'reuse';
+let pendingImageDataUrl = '';
+let toastTimer = null;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+}
+
+function saveLocalTips() {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tips));
+  } catch {
+    showToast('本地存储空间不足，图片可能太大');
+  }
+}
+
+async function loadTips() {
+  try {
+    const res = await fetch('/api/tips', { cache: 'no-store' });
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      const data = await res.json();
+      if (Array.isArray(data.tips)) {
+        useServerApi = true;
+        tips = data.tips;
+        return;
+      }
+    }
+  } catch {
+    // 静态托管环境无后端 API，自动降级为浏览器本地持久化模式
+  }
+
+  useServerApi = false;
+  const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed)) {
+        tips = parsed;
+        return;
+      }
+    } catch {
+      // 忽略损坏缓存，重新加载种子数据
+    }
+  }
+
+  try {
+    const seedRes = await fetch('/seed-tips.json');
+    const seedData = await seedRes.json();
+    tips = Array.isArray(seedData) ? seedData : [];
+    saveLocalTips();
+  } catch {
+    tips = [];
+  }
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(tips, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'life-book-backup.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('已导出备份文件');
+}
+
+function showOnly(viewName) {
+  ['home', 'category', 'detail', 'add'].forEach(v => {
+    document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+  });
+  currentView = viewName;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function renderRowItem(tip) {
+  const badges = [];
+  if (tip.isPrivate) badges.push('<span title="仅自己可见">🔒</span>');
+  if (tip.saved) badges.push('<span title="已存下来">🔖</span>');
+
+  return `
+    <button class="list-row" type="button" data-tip-id="${escapeHtml(tip.id)}">
+      <div class="list-row-main">
+        <div class="list-row-title">
+          <span>${escapeHtml(tip.title)}</span>
+          ${badges.join('')}
+        </div>
+        <div class="list-row-sub">${escapeHtml(tip.oneLine)}</div>
+      </div>
+      <span class="list-row-arrow" aria-hidden="true">›</span>
+    </button>
+  `;
+}
+
+function bindRowClicks(container) {
+  container.querySelectorAll('.list-row').forEach(btn => {
+    btn.addEventListener('click', () => openDetail(btn.dataset.tipId));
+  });
+}
+
+function renderHome() {
+  const myCount = tips.filter(t => t.saved || t.isPrivate).length;
+  document.getElementById('saved-count').textContent = myCount;
+
+  const publicTips = tips.filter(t => !t.isPrivate);
+  const featured = document.getElementById('home-featured-list');
+  featured.innerHTML = publicTips.slice(0, 4).map(renderRowItem).join('');
+  bindRowClicks(featured);
+  onSearchInput();
+}
+
+function onSearchInput() {
+  const input = document.getElementById('home-search');
+  const q = input.value.trim().toLowerCase();
+  document.getElementById('home-search-clear').classList.toggle('hidden', !q);
+  document.getElementById('quick-chips').classList.toggle('hidden', !!q);
+
+  const resArea = document.getElementById('search-results-area');
+  const defArea = document.getElementById('home-default-area');
+
+  if (!q) {
+    resArea.classList.add('hidden');
+    defArea.classList.remove('hidden');
+    return;
+  }
+
+  defArea.classList.add('hidden');
+  resArea.classList.remove('hidden');
+
+  const matched = tips.filter(t => {
+    const inRows = Array.isArray(t.rows)
+      ? t.rows.some(r => `${r.what} ${r.use}`.toLowerCase().includes(q))
+      : false;
+    const inSteps = Array.isArray(t.steps)
+      ? t.steps.some(s => s.toLowerCase().includes(q))
+      : false;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      t.oneLine.toLowerCase().includes(q) ||
+      (t.keywords || []).some(k => k.toLowerCase().includes(q)) ||
+      inRows ||
+      inSteps
+    );
+  });
+
+  if (matched.length === 0) {
+    resArea.innerHTML = `
+      <div class="empty-card">
+        <strong>暂时还没找到关于“${escapeHtml(q)}”的办法</strong>
+        <p>如果你自己有好点子，可以顺手记下来</p>
+        <button id="btn-empty-add" class="pill-btn pill-primary" type="button">+ 记一条“${escapeHtml(q)}”的办法</button>
+      </div>
+    `;
+    document.getElementById('btn-empty-add').addEventListener('click', () => openAddView(input.value.trim()));
+  } else {
+    resArea.innerHTML = `
+      <h2 class="section-heading">为你找到 ${matched.length} 个办法</h2>
+      <div class="list-group">${matched.map(renderRowItem).join('')}</div>
+    `;
+    bindRowClicks(resArea);
+  }
+}
+
+function goHome() {
+  renderHome();
+  showOnly('home');
+}
+
+function openCategory(catId) {
+  activeCat = catId;
+  const meta = CATEGORY_META[catId];
+  document.getElementById('cat-title').textContent = meta.title;
+  document.getElementById('cat-desc').textContent = meta.desc;
+  document.getElementById('btn-export-backup').classList.toggle('hidden', catId !== 'saved');
+
+  const list = catId === 'saved'
+    ? tips.filter(t => t.saved || t.isPrivate)
+    : tips.filter(t => t.cat === catId && !t.isPrivate);
+
+  const listEl = document.getElementById('cat-list');
+  if (list.length === 0) {
+    listEl.innerHTML = `<div class="empty-card"><p>这里还没有内容</p></div>`;
+  } else {
+    listEl.innerHTML = list.map(renderRowItem).join('');
+    bindRowClicks(listEl);
+  }
+
+  showOnly('category');
+}
+
+function openDetail(tipId) {
+  prevViewBeforeDetail = currentView;
+  activeTipId = tipId;
+  renderDetail();
+  showOnly('detail');
+}
+
+function goBackFromDetail() {
+  if (prevViewBeforeDetail === 'category' && activeCat) {
+    openCategory(activeCat);
+  } else {
+    goHome();
+  }
+}
+
+async function toggleSaveCurrent() {
+  const tip = tips.find(t => t.id === activeTipId);
+  if (!tip) return;
+  const nextSaved = !tip.saved;
+  if (useServerApi) {
+    const res = await fetch(`/api/tips/${encodeURIComponent(tip.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ saved: nextSaved })
+    });
+    if (!res.ok) return;
+  }
+  tip.saved = nextSaved;
+  if (!useServerApi) saveLocalTips();
+  renderDetail();
+  showToast(nextSaved ? '已存进「我的」' : '已取消收藏');
+}
+
+async function deleteCurrentTip() {
+  const tip = tips.find(t => t.id === activeTipId);
+  if (!tip) return;
+  if (!window.confirm(`确定要删除「${tip.title}」吗？`)) return;
+  if (useServerApi) {
+    const res = await fetch(`/api/tips/${encodeURIComponent(tip.id)}`, { method: 'DELETE' });
+    if (!res.ok) return;
+  }
+  tips = tips.filter(t => t.id !== tip.id);
+  if (!useServerApi) saveLocalTips();
+  showToast('已删除');
+  goHome();
+}
+
+function renderDetail() {
+  const tip = tips.find(t => t.id === activeTipId);
+  if (!tip) return;
+
+  document.getElementById('detail-back-label').textContent =
+    prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页';
+
+  const saveBtn = document.getElementById('btn-detail-save');
+  saveBtn.textContent = tip.saved ? '🔖 已存下来' : '存下来以后看';
+  saveBtn.className = tip.saved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
+
+  const photoHtml = tip.image
+    ? `<img class="detail-photo" src="${escapeHtml(tip.image)}" alt="${escapeHtml(tip.title)}" />`
+    : '';
+
+  let bodyHtml = '';
+  if (tip.kind === 'table' && Array.isArray(tip.rows)) {
+    bodyHtml = `
+      <div class="section-block">
+        <div class="section-heading">按你要干的活直接找</div>
+        <div class="compare-list">
+          ${tip.rows.map(r => `
+            <div class="compare-row">
+              <span>${escapeHtml(r.what)}</span>
+              <span class="compare-use">${escapeHtml(r.use)}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else {
+    const needsHtml = Array.isArray(tip.needs) && tip.needs.length
+      ? `
+        <div class="soft-box">
+          <div class="soft-box-title">先准备好这些（点一下可打勾）</div>
+          ${tip.needs.map((n, i) => {
+            const done = !!checkedNeeds[`${tip.id}-${i}`];
+            return `
+              <button class="need-btn" type="button" data-need-idx="${i}">
+                <span class="check-circle ${done ? 'checked' : ''}">${done ? '✓' : ''}</span>
+                <span class="need-text ${done ? 'checked' : ''}">${escapeHtml(n)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `
+      : '';
+
+    const stepsHtml = `
+      <div class="section-block">
+        <div class="section-heading">按这几步来做</div>
+        <ol class="steps-list">
+          ${(tip.steps || []).map((s, i) => `
+            <li class="step-item">
+              <span class="step-num">${i + 1}</span>
+              <span>${escapeHtml(s)}</span>
+            </li>
+          `).join('')}
+        </ol>
+      </div>
+    `;
+    bodyHtml = needsHtml + stepsHtml;
+  }
+
+  const reminderHtml = tip.reminder
+    ? `
+      <div class="soft-box">
+        <div class="soft-box-title">顺手提醒</div>
+        <p class="detail-lead">${escapeHtml(tip.reminder)}</p>
+      </div>
+    `
+    : '';
+
+  const sourceHtml = tip.sourceUrl
+    ? `<a class="text-link" href="${escapeHtml(tip.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(tip.sourceLabel || '查看原参考链接')} ↗</a>`
+    : (tip.sourceLabel ? `<span>${escapeHtml(tip.sourceLabel)}</span>` : `<span>${tip.isPrivate ? '🔒 仅自己可见' : '本地已保存'}</span>`);
+
+  const detailEl = document.getElementById('detail-content');
+  detailEl.innerHTML = `
+    <div class="detail-header">
+      <h2 class="detail-title">${escapeHtml(tip.title)}</h2>
+      <p class="detail-lead">${escapeHtml(tip.oneLine)}</p>
+    </div>
+    ${photoHtml}
+    ${bodyHtml}
+    ${reminderHtml}
+    <div class="detail-footer">
+      <div>${sourceHtml}</div>
+      <button id="btn-delete-tip" class="danger-btn" type="button">删除这一条</button>
+    </div>
+  `;
+
+  detailEl.querySelectorAll('.need-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = btn.dataset.needIdx;
+      const key = `${tip.id}-${idx}`;
+      checkedNeeds[key] = !checkedNeeds[key];
+      renderDetail();
+    });
+  });
+
+  document.getElementById('btn-delete-tip').addEventListener('click', deleteCurrentTip);
+}
+
+function openAddView(prefill = '') {
+  document.getElementById('add-title').value = prefill;
+  document.getElementById('add-steps').value = '';
+  document.getElementById('add-reminder').value = '';
+  document.getElementById('add-source').value = '';
+  document.getElementById('add-private').checked = false;
+  document.getElementById('add-image').value = '';
+  document.getElementById('add-image-preview').classList.add('hidden');
+  pendingImageDataUrl = '';
+  renderAddCatPicker();
+  showOnly('add');
+}
+
+function renderAddCatPicker() {
+  const opts = [
+    { id: 'clean', label: '清洁去污' },
+    { id: 'reuse', label: '收纳与旧物' },
+    { id: 'cook', label: '做饭与食材' },
+    { id: 'fix', label: '装修与维修' }
+  ];
+  const picker = document.getElementById('add-cat-picker');
+  picker.innerHTML = opts.map(o => `
+    <button class="cat-pick-btn ${addSelectedCat === o.id ? 'active' : ''}" type="button" data-cat="${o.id}">
+      ${o.label}
+    </button>
+  `).join('');
+
+  picker.querySelectorAll('.cat-pick-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      addSelectedCat = btn.dataset.cat;
+      renderAddCatPicker();
+    });
+  });
+}
+
+async function submitNewTip() {
+  const title = document.getElementById('add-title').value.trim();
+  const stepsRaw = document.getElementById('add-steps').value.trim();
+  const reminder = document.getElementById('add-reminder').value.trim();
+  const sourceUrl = document.getElementById('add-source').value.trim();
+  const isPrivate = document.getElementById('add-private').checked;
+
+  if (!title || !stepsRaw) {
+    showToast('请先写一下“是什么事”和“怎么弄”');
+    return;
+  }
+
+  const steps = stepsRaw
+    .split('\n')
+    .map(s => s.replace(/^\d+[\.、\s]+/, '').trim())
+    .filter(Boolean);
+
+  const btn = document.getElementById('btn-add-submit');
+  btn.disabled = true;
+  try {
+    let createdTip = null;
+    if (useServerApi) {
+      const res = await fetch('/api/tips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cat: addSelectedCat,
+          title,
+          steps,
+          reminder,
+          sourceUrl,
+          isPrivate,
+          imageDataUrl: pendingImageDataUrl
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '保存失败');
+        return;
+      }
+      createdTip = data.tip;
+    } else {
+      createdTip = {
+        id: `t-${Date.now()}`,
+        cat: addSelectedCat,
+        title,
+        oneLine: steps[0],
+        keywords: [title],
+        kind: 'steps',
+        needs: [],
+        steps,
+        reminder,
+        sourceLabel: sourceUrl ? '查看保存的原视频/文章链接' : '',
+        sourceUrl,
+        image: pendingImageDataUrl,
+        isPrivate,
+        saved: true,
+        createdAt: new Date().toISOString()
+      };
+    }
+    tips.unshift(createdTip);
+    if (!useServerApi) saveLocalTips();
+    prevViewBeforeDetail = 'home';
+    activeTipId = createdTip.id;
+    renderDetail();
+    showOnly('detail');
+    showToast('已保存到本地');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function applyTheme(theme) {
+  const mode = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', mode);
+  localStorage.setItem('life-book-theme', mode);
+  const btn = document.getElementById('btn-theme-toggle');
+  if (btn) {
+    btn.textContent = mode === 'dark' ? '☀️' : '🌙';
+    btn.title = mode === 'dark' ? '切换到浅色模式' : '切换到深色模式';
+  }
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('life-book-theme');
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+
+function bindEvents() {
+  document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    showToast(next === 'dark' ? '已切换深色模式' : '已切换浅色模式');
+  });
+  document.getElementById('btn-open-saved').addEventListener('click', () => openCategory('saved'));
+  document.getElementById('btn-open-add').addEventListener('click', () => openAddView());
+  document.getElementById('btn-cat-back').addEventListener('click', goHome);
+  document.getElementById('btn-export-backup').addEventListener('click', exportBackup);
+  document.getElementById('btn-detail-back').addEventListener('click', goBackFromDetail);
+  document.getElementById('btn-detail-save').addEventListener('click', toggleSaveCurrent);
+  document.getElementById('btn-add-cancel').addEventListener('click', goHome);
+  document.getElementById('btn-add-submit').addEventListener('click', submitNewTip);
+
+  const searchInput = document.getElementById('home-search');
+  searchInput.addEventListener('input', onSearchInput);
+  document.getElementById('home-search-clear').addEventListener('click', () => {
+    searchInput.value = '';
+    onSearchInput();
+    searchInput.focus();
+  });
+
+  document.querySelectorAll('.chip-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      searchInput.value = btn.dataset.q;
+      onSearchInput();
+    });
+  });
+
+  document.querySelectorAll('.cat-card').forEach(btn => {
+    btn.addEventListener('click', () => openCategory(btn.dataset.cat));
+  });
+
+  document.getElementById('add-image').addEventListener('change', e => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      pendingImageDataUrl = '';
+      document.getElementById('add-image-preview').classList.add('hidden');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = ev => {
+      pendingImageDataUrl = String(ev.target?.result || '');
+      const preview = document.getElementById('add-image-preview');
+      preview.src = pendingImageDataUrl;
+      preview.classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function init() {
+  initTheme();
+  bindEvents();
+  await loadTips();
+  renderHome();
+}
+
+init();
