@@ -9,6 +9,7 @@ const CATEGORY_META = {
 const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
 
 let tips = [];
+let mythGroups = [];
 let useServerApi = false;
 let currentView = 'home';
 let activeCat = null;
@@ -84,6 +85,16 @@ async function loadTips() {
   }
 }
 
+async function loadMyths() {
+  try {
+    const res = await fetch('/myths.json');
+    const data = await res.json();
+    mythGroups = Array.isArray(data) ? data : [];
+  } catch {
+    mythGroups = [];
+  }
+}
+
 function exportBackup() {
   const blob = new Blob([JSON.stringify(tips, null, 2)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -98,11 +109,32 @@ function exportBackup() {
 }
 
 function showOnly(viewName) {
-  ['home', 'category', 'detail', 'add'].forEach(v => {
+  ['home', 'category', 'detail', 'add', 'myths'].forEach(v => {
     document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
   });
   currentView = viewName;
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function openMythsView() {
+  const container = document.getElementById('myths-container');
+  container.innerHTML = mythGroups.map(g => `
+    <div class="section-block">
+      <h3 class="section-heading">${escapeHtml(g.group)}</h3>
+      <div class="list-group">
+        ${g.items.map(item => `
+          <div class="myth-card">
+            <div class="myth-wrong">
+              <span class="myth-tag-wrong">误区</span>
+              <span>${escapeHtml(item.wrong)}</span>
+            </div>
+            <div class="myth-right">${escapeHtml(item.right)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+  showOnly('myths');
 }
 
 function renderRowItem(tip) {
@@ -175,7 +207,16 @@ function onSearchInput() {
     );
   });
 
-  if (matched.length === 0) {
+  const matchedMyths = [];
+  mythGroups.forEach(g => {
+    (g.items || []).forEach(item => {
+      if (`${item.wrong} ${item.right} ${g.group}`.toLowerCase().includes(q)) {
+        matchedMyths.push({ ...item, group: g.group });
+      }
+    });
+  });
+
+  if (matched.length === 0 && matchedMyths.length === 0) {
     resArea.innerHTML = `
       <div class="empty-card">
         <strong>暂时还没找到关于“${escapeHtml(q)}”的办法</strong>
@@ -185,10 +226,30 @@ function onSearchInput() {
     `;
     document.getElementById('btn-empty-add').addEventListener('click', () => openAddView(input.value.trim()));
   } else {
-    resArea.innerHTML = `
-      <h2 class="section-heading">为你找到 ${matched.length} 个办法</h2>
-      <div class="list-group">${matched.map(renderRowItem).join('')}</div>
-    `;
+    let html = '';
+    if (matched.length > 0) {
+      html += `
+        <h2 class="section-heading">找到 ${matched.length} 个相关办法</h2>
+        <div class="list-group">${matched.map(renderRowItem).join('')}</div>
+      `;
+    }
+    if (matchedMyths.length > 0) {
+      html += `
+        <h2 class="section-heading" style="margin-top:${matched.length ? '14px' : '0'}">相关生活误区提醒（${matchedMyths.length} 条）</h2>
+        <div class="list-group">
+          ${matchedMyths.map(m => `
+            <div class="myth-card">
+              <div class="myth-wrong">
+                <span class="myth-tag-wrong">误区</span>
+                <span>${escapeHtml(m.wrong)}</span>
+              </div>
+              <div class="myth-right">${escapeHtml(m.right)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    resArea.innerHTML = html;
     bindRowClicks(resArea);
   }
 }
@@ -527,6 +588,8 @@ function bindEvents() {
   });
   document.getElementById('btn-open-saved').addEventListener('click', () => openCategory('saved'));
   document.getElementById('btn-open-add').addEventListener('click', () => openAddView());
+  document.getElementById('btn-open-myths').addEventListener('click', openMythsView);
+  document.getElementById('btn-myths-back').addEventListener('click', goHome);
   document.getElementById('btn-cat-back').addEventListener('click', goHome);
   document.getElementById('btn-export-backup').addEventListener('click', exportBackup);
   document.getElementById('btn-detail-back').addEventListener('click', goBackFromDetail);
@@ -574,7 +637,7 @@ function bindEvents() {
 async function init() {
   initTheme();
   bindEvents();
-  await loadTips();
+  await Promise.all([loadTips(), loadMyths()]);
   renderHome();
 }
 

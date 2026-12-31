@@ -1,29 +1,33 @@
 :root {
-  --bg: #f5f5f7;
-  --card: #ffffff;
-  --surface: #f2f2f7;
-  --text: #1d1d1f;
-  --muted: #6e6e73;
-  --border: rgba(0, 0, 0, 0.08);
-  --primary: #0071e3;
-  --primary-text: #ffffff;
-  --danger: #d93025;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.03);
-  --shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.05);
+  /* 护眼暖纸浅色主题（告别刺眼冷白） */
+  --bg: #f3efe6;
+  --card: #faf8f3;
+  --surface: #ece7dc;
+  --text: #2c2825;
+  --muted: #756e65;
+  --border: rgba(60, 50, 38, 0.09);
+  --primary: #2e6f5e;
+  --primary-text: #faf8f3;
+  --danger: #c44536;
+  --warn: #b46927;
+  --shadow: 0 1px 2px rgba(44, 40, 37, 0.04), 0 4px 14px rgba(44, 40, 37, 0.03);
+  --shadow-hover: 0 2px 6px rgba(44, 40, 37, 0.07), 0 8px 22px rgba(44, 40, 37, 0.05);
 }
 
 :root[data-theme="dark"] {
-  --bg: #000000;
-  --card: #1c1c1e;
-  --surface: #2c2c2e;
-  --text: #f5f5f7;
-  --muted: #98989d;
-  --border: rgba(255, 255, 255, 0.12);
-  --primary: #0a84ff;
-  --primary-text: #ffffff;
-  --danger: #ff453a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.45);
+  /* 护眼暖炭灰深色主题（告别刺眼纯黑高对比度） */
+  --bg: #181816;
+  --card: #22221f;
+  --surface: #2d2d29;
+  --text: #e6e2d8;
+  --muted: #9e998e;
+  --border: rgba(230, 226, 216, 0.11);
+  --primary: #63b09a;
+  --primary-text: #141c19;
+  --danger: #e57368;
+  --warn: #dca05c;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 * {
@@ -92,20 +96,26 @@ button {
   }
 }
 
-/* 顶部书眉 */
+/* 顶部书眉：确保 360px 窄屏手机也能完整显示不裁切 */
 .top-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .app-title {
   margin: 0;
-  font-size: 26px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+}
+
+@media (min-width: 480px) {
+  .app-title {
+    font-size: 26px;
+  }
 }
 
 @media (min-width: 640px) {
@@ -117,15 +127,21 @@ button {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
+@media (min-width: 480px) {
+  .header-actions {
+    gap: 8px;
+  }
+}
+
 .pill-btn {
-  min-height: 42px;
-  padding: 0 16px;
+  min-height: 38px;
+  padding: 0 12px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   display: inline-flex;
@@ -133,6 +149,14 @@ button {
   justify-content: center;
   gap: 4px;
   transition: opacity 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+
+@media (min-width: 480px) {
+  .pill-btn {
+    min-height: 42px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
 }
 
 .pill-btn:active {
@@ -160,17 +184,26 @@ button {
 }
 
 .icon-pill-btn {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  font-size: 16px;
+  font-size: 15px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+@media (min-width: 480px) {
+  .icon-pill-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 16px;
+  }
 }
 
 .icon-pill-btn:hover {
@@ -238,24 +271,35 @@ button {
 
 .quick-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  padding: 0 4px;
+  padding: 2px;
   font-size: 13px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.quick-chips::-webkit-scrollbar {
+  display: none;
 }
 
 .quick-label {
   color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chip-btn {
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--border);
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 0.15s ease;
 }
 
@@ -325,6 +369,89 @@ button {
 .cat-desc {
   font-size: 13px;
   color: var(--muted);
+}
+
+/* 30 个生活误区横条入口 + 列表样式 */
+.myths-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.myths-banner:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-hover);
+}
+
+.myths-banner:active {
+  transform: scale(0.99);
+}
+
+.myths-icon {
+  margin-bottom: 0;
+  flex-shrink: 0;
+  color: var(--warn);
+}
+
+.myths-banner-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.myths-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.myth-card {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.myth-card:last-child {
+  border-bottom: none;
+}
+
+.myth-wrong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.myth-tag-wrong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger);
+  background: var(--surface);
+  padding: 2px 7px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.myth-right {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+  padding-left: 42px;
 }
 
 /* 分组列表（Apple 设置/备忘录风格） */
