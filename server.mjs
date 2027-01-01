@@ -82,7 +82,7 @@ async function serveStaticFile(res, filePath) {
     const content = await fs.readFile(filePath);
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+      'Cache-Control': 'no-cache'
     });
     res.end(content);
   } catch {
