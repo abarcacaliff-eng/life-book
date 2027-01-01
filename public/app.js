@@ -229,7 +229,9 @@ function scoreTipMatch(tip, termGroups) {
 
 function highlightText(text, rawQuery) {
   const safe = escapeHtml(text);
-  const tokens = (rawQuery || '').trim().split(/\s+/).filter(t => t.length >= 1);
+  const tokens = typeof rawQuery === 'string'
+    ? rawQuery.trim().split(/\s+/).filter(t => t.length >= 1)
+    : [];
   if (!tokens.length) return safe;
   const pattern = tokens.map(t => escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   try {
@@ -275,7 +277,7 @@ function renderHome() {
 
   const publicTips = tips.filter(t => !t.isPrivate);
   const featured = document.getElementById('home-featured-list');
-  featured.innerHTML = publicTips.slice(0, 4).map(renderRowItem).join('');
+  featured.innerHTML = publicTips.slice(0, 4).map(t => renderRowItem(t)).join('');
   bindRowClicks(featured);
   onSearchInput();
 }
