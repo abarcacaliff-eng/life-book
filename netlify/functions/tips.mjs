@@ -5,6 +5,8 @@ import path from 'node:path';
 const STORE_NAME = 'life-book-data';
 const TIPS_KEY = 'tips-v1';
 const DELETED_KEY = 'deleted-ids-v1';
+const FOLDERS_KEY = 'folders-v1';
+const DEFAULT_FOLDERS = ['日常常用', '买房装修', '以后想试'];
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -82,10 +84,45 @@ function extractTipId(pathname) {
   return null;
 }
 
+async function getFoldersState(store) {
+  const existing = await store.get(FOLDERS_KEY, { type: 'json' });
+  if (existing && Array.isArray(existing.folders) && existing.folders.length) {
+    return {
+      folders: existing.folders,
+      savedMyths: existing.savedMyths && typeof existing.savedMyths === 'object' ? existing.savedMyths : {}
+    };
+  }
+  return { folders: [...DEFAULT_FOLDERS], savedMyths: {} };
+}
+
 export default async (req) => {
   try {
     const store = getStore(STORE_NAME);
     const url = new URL(req.url);
+
+    if (url.pathname.endsWith('/folders')) {
+      if (req.method === 'GET') {
+        const state = await getFoldersState(store);
+        return jsonResponse(state);
+      }
+      if (req.method === 'PUT') {
+        const body = await req.json();
+        const cur = await getFoldersState(store);
+        const next = {
+          folders: Array.isArray(body.folders)
+            ? Array.from(new Set(body.folders.map(s => String(s).trim()).filter(Boolean)))
+            : cur.folders,
+          savedMyths: body.savedMyths && typeof body.savedMyths === 'object'
+            ? body.savedMyths
+            : cur.savedMyths
+        };
+        if (next.folders.length === 0) next.folders = [...DEFAULT_FOLDERS];
+        await store.setJSON(FOLDERS_KEY, next);
+        return jsonResponse(next);
+      }
+      return jsonResponse({ error: '不支持的请求' }, 405);
+    }
+
     const tipId = extractTipId(url.pathname);
 
     if (req.method === 'GET' && !tipId) {
@@ -148,6 +185,7 @@ export default async (req) => {
 
       const cur = tips[idx];
       if (typeof body.saved === 'boolean') cur.saved = body.saved;
+      if (typeof body.savedFolder === 'string') cur.savedFolder = body.savedFolder.trim();
       if (typeof body.isPrivate === 'boolean') cur.isPrivate = body.isPrivate;
       if (typeof body.title === 'string' && body.title.trim()) cur.title = body.title.trim();
       if (typeof body.oneLine === 'string') cur.oneLine = body.oneLine.trim();

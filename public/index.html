@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>生活这本书</title>
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
 <body>
   <div class="container">
@@ -121,9 +121,10 @@
           <span class="chevron" aria-hidden="true">‹</span>
           <span>返回首页</span>
         </button>
-        <button id="btn-export-backup" class="text-link hidden" type="button">
-          导出备份
-        </button>
+        <div class="sub-nav-right">
+          <button id="btn-manage-folders" class="text-link hidden" type="button">管理分类</button>
+          <button id="btn-export-backup" class="text-link hidden" type="button">导出备份</button>
+        </div>
       </nav>
 
       <div class="page-intro">
@@ -302,9 +303,28 @@
     <button id="btn-bar-save" class="bar-btn bar-save" type="button">收藏</button>
   </div>
 
+  <!-- 收藏选分类 / 管理分类 底部弹窗 -->
+  <div id="folder-sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folder-sheet-title">
+    <div id="folder-sheet" class="folder-sheet">
+      <div class="sheet-header">
+        <h3 id="folder-sheet-title" class="sheet-title">收进哪个分类？</h3>
+        <button id="btn-sheet-close" class="sheet-close" type="button" aria-label="关闭">✕</button>
+      </div>
+
+      <div id="folder-sheet-list" class="sheet-folder-list"></div>
+
+      <div class="sheet-create-row">
+        <input id="new-folder-input" class="text-input sheet-input" type="text" maxlength="16" placeholder="输入新分类名，如：给爸妈看" />
+        <button id="btn-create-folder" class="pill-btn pill-primary" type="button">+ 新建</button>
+      </div>
+
+      <button id="btn-sheet-unsave" class="sheet-unsave-btn hidden" type="button">取消收藏</button>
+    </div>
+  </div>
+
   <!-- 极简底部轻提示 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 </html>

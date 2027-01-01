@@ -8,7 +8,8 @@ const CATEGORY_META = {
 
 const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
 const IMPORTANT_KEY = 'life-book-important-note';
-const SAVED_MYTHS_KEY = 'life-book-saved-myths-v1';
+const FOLDERS_STORAGE_KEY = 'life-book-folders-v1';
+const DEFAULT_FOLDERS = ['日常常用', '买房装修', '以后想试'];
 
 // 口语同义词扩展表：让用户怎么口语问都能精准搜到
 const SYNONYM_GROUPS = [
@@ -46,7 +47,9 @@ let catDisplayLimit = 30;
 let activeTipId = null;
 let activeDetailKind = 'tip'; // 'tip' | 'myth'
 let currentBrowseIds = [];
-let savedMythIds = new Set();
+let userFolders = [...DEFAULT_FOLDERS];
+let savedMythsMap = {}; // { mythId: folderName }
+let folderSheetMode = 'pick'; // 'pick' | 'manage'
 let prevViewBeforeDetail = 'home';
 let checkedNeeds = {};
 let addSelectedCat = 'reuse';
@@ -118,13 +121,49 @@ async function loadTips() {
   }
 }
 
-async function loadMyths() {
-  try {
-    const rawSaved = localStorage.getItem(SAVED_MYTHS_KEY);
-    if (rawSaved) savedMythIds = new Set(JSON.parse(rawSaved));
-  } catch {
-    savedMythIds = new Set();
+async function loadFoldersState() {
+  if (useServerApi) {
+    try {
+      const res = await fetch('/api/folders', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.folders) && data.folders.length) userFolders = data.folders;
+        if (data.savedMyths && typeof data.savedMyths === 'object') savedMythsMap = data.savedMyths;
+        try {
+          localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify({ folders: userFolders, savedMyths: savedMythsMap }));
+        } catch {}
+        return;
+      }
+    } catch {}
   }
+
+  try {
+    const raw = localStorage.getItem(FOLDERS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.folders) && parsed.folders.length) userFolders = parsed.folders;
+      if (parsed.savedMyths && typeof parsed.savedMyths === 'object') savedMythsMap = parsed.savedMyths;
+    }
+  } catch {}
+}
+
+async function persistFoldersState() {
+  const payload = { folders: userFolders, savedMyths: savedMythsMap };
+  try {
+    localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {}
+  if (useServerApi) {
+    try {
+      await fetch('/api/folders', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch {}
+  }
+}
+
+async function loadMyths() {
   try {
     const res = await fetch('/myths.json');
     const data = await res.json();
@@ -143,14 +182,14 @@ function getAllMythsFlat() {
 }
 
 function renderMythRow(item, hlQuery = '') {
-  const isSaved = savedMythIds.has(item.id);
+  const folder = savedMythsMap[item.id];
   return `
     <button class="myth-card" type="button" data-myth-id="${escapeHtml(item.id)}">
       <div class="myth-card-body">
         <div class="myth-wrong">
           <span class="myth-tag-wrong">误区</span>
           <span>${hlQuery ? highlightText(item.wrong, hlQuery) : escapeHtml(item.wrong)}</span>
-          ${isSaved ? '<span title="已存下来">🔖</span>' : ''}
+          ${folder ? `<span title="已收进「${escapeHtml(folder)}」">🔖</span>` : ''}
         </div>
         <div class="myth-right">${hlQuery ? highlightText(item.right, hlQuery) : escapeHtml(item.right)}</div>
       </div>
@@ -360,9 +399,14 @@ function bindRowClicks(container, idsOrder = null) {
   });
 }
 
+function getTotalSavedCount() {
+  const tipSaved = tips.filter(t => t.saved || t.isPrivate).length;
+  const mythSaved = Object.keys(savedMythsMap).length;
+  return tipSaved + mythSaved;
+}
+
 function renderHome() {
-  const myCount = tips.filter(t => t.saved || t.isPrivate).length;
-  document.getElementById('saved-count').textContent = myCount;
+  document.getElementById('saved-count').textContent = getTotalSavedCount();
 
   const publicTips = tips.filter(t => !t.isPrivate);
   const featured = document.getElementById('home-featured-list');
@@ -441,6 +485,80 @@ function goHome() {
   showOnly('home');
 }
 
+function getTipFolder(tip) {
+  return (tip.savedFolder || '').trim() || userFolders[0] || DEFAULT_FOLDERS[0];
+}
+
+function renderSavedCategoryView(q) {
+  const savedTips = tips.filter(t => t.saved || t.isPrivate);
+  const allMyths = getAllMythsFlat();
+  const savedMyths = allMyths.filter(m => Boolean(savedMythsMap[m.id]));
+  const totalSaved = savedTips.length + savedMyths.length;
+
+  document.getElementById('cat-title').textContent = `我存下来的（${totalSaved}）`;
+
+  // 渲染用户自定义收藏分类胶囊
+  const wrap = document.getElementById('cat-subtabs');
+  const counts = new Map();
+  userFolders.forEach(f => counts.set(f, 0));
+  savedTips.forEach(t => {
+    const f = getTipFolder(t);
+    counts.set(f, (counts.get(f) || 0) + 1);
+  });
+  savedMyths.forEach(m => {
+    const f = savedMythsMap[m.id] || userFolders[0] || DEFAULT_FOLDERS[0];
+    counts.set(f, (counts.get(f) || 0) + 1);
+  });
+
+  const entries = [['全部', totalSaved], ...Array.from(counts.entries())];
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = entries.map(([name, cnt]) => `
+    <button class="subcat-btn ${activeSubCat === name ? 'active' : ''}" type="button" data-subcat="${escapeHtml(name)}">
+      ${escapeHtml(name)} (${cnt})
+    </button>
+  `).join('') + `<button class="subcat-btn" type="button" id="btn-inline-new-folder">+ 新建分类</button>`;
+
+  wrap.querySelectorAll('.subcat-btn[data-subcat]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeSubCat = btn.dataset.subcat;
+      catDisplayLimit = 30;
+      renderCategoryList();
+    });
+  });
+  document.getElementById('btn-inline-new-folder').addEventListener('click', () => openFolderSheet('manage'));
+
+  const folderTips = activeSubCat === '全部' ? savedTips : savedTips.filter(t => getTipFolder(t) === activeSubCat);
+  const folderMyths = activeSubCat === '全部' ? savedMyths : savedMyths.filter(m => (savedMythsMap[m.id] || userFolders[0]) === activeSubCat);
+
+  const filteredTips = !q ? folderTips : folderTips
+    .map(t => ({ tip: t, score: scoreTipMatch(t, expandQueryTerms(q)) }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(x => x.tip);
+
+  const filteredMyths = !q ? folderMyths : folderMyths.filter(m => {
+    const text = `${m.wrong} ${m.right} ${m.group}`.toLowerCase();
+    return expandQueryTerms(q).every(tg => tg.variants.some(v => text.includes(v)));
+  });
+
+  const listEl = document.getElementById('cat-list');
+  const moreBtn = document.getElementById('btn-cat-more');
+  moreBtn.classList.add('hidden');
+
+  if (filteredTips.length === 0 && filteredMyths.length === 0) {
+    listEl.innerHTML = `<div class="empty-card"><p>${q ? `没有找到关于“${escapeHtml(q)}”的收藏` : `「${escapeHtml(activeSubCat)}」里还没有收藏，看到好办法时点一下收藏即可归类`}</p></div>`;
+    return;
+  }
+
+  const rowsHtml = [
+    ...filteredTips.map(t => renderRowItem(t, q)),
+    ...filteredMyths.map(m => renderMythRow(m, q))
+  ].join('');
+  listEl.innerHTML = rowsHtml;
+  bindRowClicks(listEl, filteredTips.map(t => t.id));
+  bindMythClicks(listEl, filteredMyths.map(m => m.id));
+}
+
 function renderSubCatTabs(baseList) {
   const wrap = document.getElementById('cat-subtabs');
   if (!wrap || activeCat === 'saved') {
@@ -483,9 +601,12 @@ function renderCategoryList() {
   const q = (searchEl?.value || '').trim().toLowerCase();
   document.getElementById('cat-search-clear').classList.toggle('hidden', !q);
 
-  const baseList = catId === 'saved'
-    ? tips.filter(t => t.saved || t.isPrivate)
-    : tips.filter(t => t.cat === catId && !t.isPrivate);
+  if (catId === 'saved') {
+    renderSavedCategoryView(q);
+    return;
+  }
+
+  const baseList = tips.filter(t => t.cat === catId && !t.isPrivate);
 
   renderSubCatTabs(baseList);
 
@@ -527,11 +648,12 @@ function openCategory(catId) {
   catDisplayLimit = 30;
   const meta = CATEGORY_META[catId];
   const baseCount = catId === 'saved'
-    ? tips.filter(t => t.saved || t.isPrivate).length
+    ? getTotalSavedCount()
     : tips.filter(t => t.cat === catId && !t.isPrivate).length;
 
   document.getElementById('cat-title').textContent = `${meta.title}（${baseCount}）`;
   document.getElementById('cat-desc').textContent = meta.desc;
+  document.getElementById('btn-manage-folders').classList.toggle('hidden', catId !== 'saved');
   document.getElementById('btn-export-backup').classList.toggle('hidden', catId !== 'saved');
 
   const searchEl = document.getElementById('cat-search');
@@ -578,37 +700,170 @@ function goBackFromDetail() {
   }
 }
 
-async function toggleSaveCurrent() {
-  if (activeDetailKind === 'myth') {
-    if (savedMythIds.has(activeTipId)) {
-      savedMythIds.delete(activeTipId);
-      showToast('已取消收藏');
-    } else {
-      savedMythIds.add(activeTipId);
-      showToast('已收藏这条误区提醒');
+function getCurrentItemSavedFolder() {
+  if (activeDetailKind === 'myth') return savedMythsMap[activeTipId] || '';
+  const tip = tips.find(t => t.id === activeTipId);
+  return tip && tip.saved ? getTipFolder(tip) : '';
+}
+
+function openFolderSheet(mode = 'pick') {
+  folderSheetMode = mode;
+  document.getElementById('new-folder-input').value = '';
+  renderFolderSheet();
+  document.getElementById('folder-sheet-backdrop').classList.remove('hidden');
+}
+
+function closeFolderSheet() {
+  document.getElementById('folder-sheet-backdrop').classList.add('hidden');
+}
+
+function renderFolderSheet() {
+  const titleEl = document.getElementById('folder-sheet-title');
+  const listEl = document.getElementById('folder-sheet-list');
+  const unsaveBtn = document.getElementById('btn-sheet-unsave');
+  const curFolder = folderSheetMode === 'pick' ? getCurrentItemSavedFolder() : '';
+
+  if (folderSheetMode === 'manage') {
+    titleEl.textContent = '管理我的收藏分类';
+    unsaveBtn.classList.add('hidden');
+    listEl.innerHTML = userFolders.map(name => `
+      <div class="sheet-folder-item">
+        <span>📁 ${escapeHtml(name)}</span>
+        ${userFolders.length > 1
+          ? `<button class="sheet-folder-del" type="button" data-del-folder="${escapeHtml(name)}">删除</button>`
+          : '<span style="font-size:12px;color:var(--muted)">默认保留</span>'}
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.sheet-folder-del').forEach(btn => {
+      btn.addEventListener('click', () => deleteUserFolder(btn.dataset.delFolder));
+    });
+  } else {
+    titleEl.textContent = curFolder ? `已收进「${curFolder}」，可切换分类` : '收进哪个分类？';
+    unsaveBtn.classList.toggle('hidden', !curFolder);
+    listEl.innerHTML = userFolders.map(name => `
+      <button class="sheet-folder-item ${curFolder === name ? 'active' : ''}" type="button" data-pick-folder="${escapeHtml(name)}">
+        <span>📁 ${escapeHtml(name)}</span>
+        <span>${curFolder === name ? '✓ 当前' : '存入'}</span>
+      </button>
+    `).join('');
+
+    listEl.querySelectorAll('.sheet-folder-item[data-pick-folder]').forEach(btn => {
+      btn.addEventListener('click', () => saveCurrentToFolder(btn.dataset.pickFolder));
+    });
+  }
+}
+
+async function createUserFolderFromInput() {
+  const inp = document.getElementById('new-folder-input');
+  const name = (inp.value || '').trim();
+  if (!name) {
+    showToast('先输入分类名字');
+    return;
+  }
+  if (!userFolders.includes(name)) {
+    userFolders.push(name);
+    await persistFoldersState();
+  }
+  inp.value = '';
+
+  if (folderSheetMode === 'pick') {
+    await saveCurrentToFolder(name);
+  } else {
+    renderFolderSheet();
+    if (currentView === 'category' && activeCat === 'saved') renderCategoryList();
+    showToast(`已新建分类「${name}」`);
+  }
+}
+
+async function deleteUserFolder(name) {
+  if (userFolders.length <= 1) return;
+  userFolders = userFolders.filter(f => f !== name);
+  const fallback = userFolders[0];
+
+  // 把原分类下的收藏安全移到第一个分类，绝不丢失收藏
+  Object.keys(savedMythsMap).forEach(mid => {
+    if (savedMythsMap[mid] === name) savedMythsMap[mid] = fallback;
+  });
+  for (const t of tips) {
+    if (t.saved && t.savedFolder === name) {
+      t.savedFolder = fallback;
+      if (useServerApi) {
+        fetch(`/api/tips/${encodeURIComponent(t.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ savedFolder: fallback })
+        }).catch(() => {});
+      }
     }
-    try {
-      localStorage.setItem(SAVED_MYTHS_KEY, JSON.stringify(Array.from(savedMythIds)));
-    } catch {}
+  }
+  if (!useServerApi) saveLocalTips();
+  await persistFoldersState();
+
+  if (activeSubCat === name) activeSubCat = '全部';
+  renderFolderSheet();
+  if (currentView === 'category' && activeCat === 'saved') renderCategoryList();
+  showToast(`已删除「${name}」，原收藏已移至「${fallback}」`);
+}
+
+async function saveCurrentToFolder(folderName) {
+  if (activeDetailKind === 'myth') {
+    savedMythsMap[activeTipId] = folderName;
+    await persistFoldersState();
+    closeFolderSheet();
     renderDetail();
+    showToast(`已收进「${folderName}」`);
     return;
   }
 
   const tip = tips.find(t => t.id === activeTipId);
   if (!tip) return;
-  const nextSaved = !tip.saved;
   if (useServerApi) {
     const res = await fetch(`/api/tips/${encodeURIComponent(tip.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ saved: nextSaved })
+      body: JSON.stringify({ saved: true, savedFolder: folderName })
     });
     if (!res.ok) return;
   }
-  tip.saved = nextSaved;
+  tip.saved = true;
+  tip.savedFolder = folderName;
   if (!useServerApi) saveLocalTips();
+  closeFolderSheet();
   renderDetail();
-  showToast(nextSaved ? '已存进「我的」' : '已取消收藏');
+  showToast(`已收进「${folderName}」`);
+}
+
+async function unsaveCurrentItem() {
+  if (activeDetailKind === 'myth') {
+    delete savedMythsMap[activeTipId];
+    await persistFoldersState();
+    closeFolderSheet();
+    renderDetail();
+    showToast('已取消收藏');
+    return;
+  }
+
+  const tip = tips.find(t => t.id === activeTipId);
+  if (!tip) return;
+  if (useServerApi) {
+    const res = await fetch(`/api/tips/${encodeURIComponent(tip.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ saved: false, savedFolder: '' })
+    });
+    if (!res.ok) return;
+  }
+  tip.saved = false;
+  tip.savedFolder = '';
+  if (!useServerApi) saveLocalTips();
+  closeFolderSheet();
+  renderDetail();
+  showToast('已取消收藏');
+}
+
+async function toggleSaveCurrent() {
+  openFolderSheet('pick');
 }
 
 async function deleteCurrentTip() {
@@ -647,14 +902,17 @@ function stepDetail(delta) {
 }
 
 function renderMythDetail(myth) {
-  const isSaved = savedMythIds.has(myth.id);
+  const folder = savedMythsMap[myth.id] || '';
+  const isSaved = Boolean(folder);
   updateDetailBottomBar(myth.id, isSaved);
 
   document.getElementById('detail-back-label').textContent =
-    prevViewBeforeDetail === 'myths' ? '生活中的误区' : '首页';
+    prevViewBeforeDetail === 'myths'
+      ? '生活中的误区'
+      : (prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页');
 
   const saveBtn = document.getElementById('btn-detail-save');
-  saveBtn.textContent = isSaved ? '🔖 已存下来' : '存下来以后看';
+  saveBtn.textContent = isSaved ? `🔖 ${folder}` : '存下来以后看';
   saveBtn.className = isSaved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
 
   const idx = currentBrowseIds.indexOf(myth.id);
@@ -688,7 +946,7 @@ function renderDetail() {
     prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页';
 
   const saveBtn = document.getElementById('btn-detail-save');
-  saveBtn.textContent = tip.saved ? '🔖 已存下来' : '存下来以后看';
+  saveBtn.textContent = tip.saved ? `🔖 ${getTipFolder(tip)}` : '存下来以后看';
   saveBtn.className = tip.saved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
 
   const photoHtml = tip.image
@@ -1012,7 +1270,17 @@ function bindEvents() {
   document.getElementById('btn-preface-back').addEventListener('click', goHome);
   document.getElementById('btn-save-important').addEventListener('click', saveImportantNote);
   document.getElementById('btn-cat-back').addEventListener('click', goHome);
+  document.getElementById('btn-manage-folders').addEventListener('click', () => openFolderSheet('manage'));
   document.getElementById('btn-export-backup').addEventListener('click', exportBackup);
+  document.getElementById('btn-sheet-close').addEventListener('click', closeFolderSheet);
+  document.getElementById('folder-sheet-backdrop').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeFolderSheet();
+  });
+  document.getElementById('btn-create-folder').addEventListener('click', createUserFolderFromInput);
+  document.getElementById('new-folder-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); createUserFolderFromInput(); }
+  });
+  document.getElementById('btn-sheet-unsave').addEventListener('click', unsaveCurrentItem);
   document.getElementById('btn-cat-more').addEventListener('click', () => {
     catDisplayLimit += 30;
     renderCategoryList();
@@ -1085,6 +1353,7 @@ async function init() {
   initTheme();
   bindEvents();
   await Promise.all([loadTips(), loadMyths()]);
+  await loadFoldersState();
   renderHome();
 }
 

@@ -8,6 +8,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const DATA_FILE = path.join(DATA_DIR, 'tips.json');
+const FOLDERS_FILE = path.join(DATA_DIR, 'folders.json');
+const DEFAULT_FOLDERS = ['日常常用', '买房装修', '以后想试'];
 const PORT = Number(process.env.PORT) || 3210;
 
 const MIME_TYPES = {
@@ -41,6 +43,25 @@ async function writeTips(tips) {
   const tmpFile = `${DATA_FILE}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(tips, null, 2), 'utf-8');
   await fs.rename(tmpFile, DATA_FILE);
+}
+
+async function readFoldersState() {
+  try {
+    const raw = await fs.readFile(FOLDERS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return {
+      folders: Array.isArray(parsed.folders) && parsed.folders.length ? parsed.folders : [...DEFAULT_FOLDERS],
+      savedMyths: parsed.savedMyths && typeof parsed.savedMyths === 'object' ? parsed.savedMyths : {}
+    };
+  } catch {
+    return { folders: [...DEFAULT_FOLDERS], savedMyths: {} };
+  }
+}
+
+async function writeFoldersState(state) {
+  const tmpFile = `${FOLDERS_FILE}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(state, null, 2), 'utf-8');
+  await fs.rename(tmpFile, FOLDERS_FILE);
 }
 
 function sendJson(res, status, data) {
@@ -100,6 +121,28 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/tips') {
       const tips = await readTips();
       return sendJson(res, 200, { tips });
+    }
+
+    // 1b. API: 获取/更新自定义收藏分类与误区收藏映射
+    if (req.method === 'GET' && pathname === '/api/folders') {
+      const state = await readFoldersState();
+      return sendJson(res, 200, state);
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/folders') {
+      const body = await readBody(req);
+      const cur = await readFoldersState();
+      const next = {
+        folders: Array.isArray(body.folders)
+          ? Array.from(new Set(body.folders.map(s => String(s).trim()).filter(Boolean)))
+          : cur.folders,
+        savedMyths: body.savedMyths && typeof body.savedMyths === 'object'
+          ? body.savedMyths
+          : cur.savedMyths
+      };
+      if (next.folders.length === 0) next.folders = [...DEFAULT_FOLDERS];
+      await writeFoldersState(next);
+      return sendJson(res, 200, next);
     }
 
     // 2. API: 导出 JSON 备份
@@ -173,6 +216,7 @@ const server = http.createServer(async (req, res) => {
 
       const cur = tips[idx];
       if (typeof body.saved === 'boolean') cur.saved = body.saved;
+      if (typeof body.savedFolder === 'string') cur.savedFolder = body.savedFolder.trim();
       if (typeof body.isPrivate === 'boolean') cur.isPrivate = body.isPrivate;
       if (typeof body.title === 'string' && body.title.trim()) cur.title = body.title.trim();
       if (typeof body.oneLine === 'string') cur.oneLine = body.oneLine.trim();
