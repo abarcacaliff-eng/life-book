@@ -603,6 +603,23 @@ button {
   margin-bottom: 2px;
 }
 
+.load-more-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--primary);
+  transition: border-color 0.15s ease;
+}
+
+.load-more-btn:hover {
+  border-color: var(--primary);
+}
+
 /* 分组列表（Apple 设置/备忘录风格） */
 .section-block {
   display: flex;

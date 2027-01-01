@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const STORE_NAME = 'life-book-data';
 const TIPS_KEY = 'tips-v1';
+const DELETED_KEY = 'deleted-ids-v1';
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -32,12 +33,29 @@ async function loadSeedTips() {
   return [];
 }
 
+async function getDeletedIds(store) {
+  const arr = await store.get(DELETED_KEY, { type: 'json' });
+  return Array.isArray(arr) ? arr : [];
+}
+
 async function getAllTips(store) {
   const existing = await store.get(TIPS_KEY, { type: 'json' });
-  if (Array.isArray(existing)) return existing;
   const seed = await loadSeedTips();
-  await store.setJSON(TIPS_KEY, seed);
-  return seed;
+  if (!Array.isArray(existing)) {
+    await store.setJSON(TIPS_KEY, seed);
+    return seed;
+  }
+
+  // 自动合并新增的官方种子条目，同时保留用户已有收藏、修改和显式删除记录
+  const deletedSet = new Set(await getDeletedIds(store));
+  const existingIds = new Set(existing.map(t => t.id));
+  const additions = seed.filter(s => !existingIds.has(s.id) && !deletedSet.has(s.id));
+  if (additions.length > 0) {
+    const merged = [...existing, ...additions];
+    await store.setJSON(TIPS_KEY, merged);
+    return merged;
+  }
+  return existing;
 }
 
 function extractTipId(pathname) {
@@ -134,6 +152,11 @@ export default async (req) => {
       const tips = await getAllTips(store);
       const next = tips.filter(t => t.id !== tipId);
       if (next.length === tips.length) return jsonResponse({ error: '未找到该条记录' }, 404);
+      const deleted = await getDeletedIds(store);
+      if (!deleted.includes(tipId)) {
+        deleted.push(tipId);
+        await store.setJSON(DELETED_KEY, deleted);
+      }
       await store.setJSON(TIPS_KEY, next);
       return jsonResponse({ ok: true });
     }

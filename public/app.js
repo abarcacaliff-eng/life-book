@@ -14,6 +14,7 @@ let mythGroups = [];
 let useServerApi = false;
 let currentView = 'home';
 let activeCat = null;
+let catDisplayLimit = 30;
 let activeTipId = null;
 let prevViewBeforeDetail = 'home';
 let checkedNeeds = {};
@@ -277,12 +278,70 @@ function goHome() {
   showOnly('home');
 }
 
+function renderCategoryList() {
+  const catId = activeCat;
+  if (!catId) return;
+  const searchEl = document.getElementById('cat-search');
+  const q = (searchEl?.value || '').trim().toLowerCase();
+  document.getElementById('cat-search-clear').classList.toggle('hidden', !q);
+
+  const baseList = catId === 'saved'
+    ? tips.filter(t => t.saved || t.isPrivate)
+    : tips.filter(t => t.cat === catId && !t.isPrivate);
+
+  const filtered = !q ? baseList : baseList.filter(t => {
+    const inRows = Array.isArray(t.rows)
+      ? t.rows.some(r => `${r.what} ${r.use}`.toLowerCase().includes(q))
+      : false;
+    const inSteps = Array.isArray(t.steps)
+      ? t.steps.some(s => s.toLowerCase().includes(q))
+      : false;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      t.oneLine.toLowerCase().includes(q) ||
+      (t.keywords || []).some(k => k.toLowerCase().includes(q)) ||
+      inRows ||
+      inSteps
+    );
+  });
+
+  const listEl = document.getElementById('cat-list');
+  const moreBtn = document.getElementById('btn-cat-more');
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-card"><p>${q ? `没有找到关于“${escapeHtml(q)}”的办法` : '这里还没有内容'}</p></div>`;
+    moreBtn.classList.add('hidden');
+    return;
+  }
+
+  const visible = q ? filtered : filtered.slice(0, catDisplayLimit);
+  listEl.innerHTML = visible.map(renderRowItem).join('');
+  bindRowClicks(listEl);
+
+  const remaining = filtered.length - visible.length;
+  if (!q && remaining > 0) {
+    moreBtn.textContent = `加载更多（还有 ${remaining} 条）`;
+    moreBtn.classList.remove('hidden');
+  } else {
+    moreBtn.classList.add('hidden');
+  }
+}
+
 function openCategory(catId) {
   activeCat = catId;
+  catDisplayLimit = 30;
   const meta = CATEGORY_META[catId];
-  document.getElementById('cat-title').textContent = meta.title;
+  const baseCount = catId === 'saved'
+    ? tips.filter(t => t.saved || t.isPrivate).length
+    : tips.filter(t => t.cat === catId && !t.isPrivate).length;
+
+  document.getElementById('cat-title').textContent = `${meta.title}（${baseCount}）`;
   document.getElementById('cat-desc').textContent = meta.desc;
   document.getElementById('btn-export-backup').classList.toggle('hidden', catId !== 'saved');
+
+  const searchEl = document.getElementById('cat-search');
+  searchEl.value = '';
+  searchEl.placeholder = `在「${meta.title}」里快速找…`;
 
   const importantEl = document.getElementById('my-important-banner');
   const importantVal = (localStorage.getItem(IMPORTANT_KEY) || '').trim();
@@ -293,18 +352,7 @@ function openCategory(catId) {
     importantEl.classList.add('hidden');
   }
 
-  const list = catId === 'saved'
-    ? tips.filter(t => t.saved || t.isPrivate)
-    : tips.filter(t => t.cat === catId && !t.isPrivate);
-
-  const listEl = document.getElementById('cat-list');
-  if (list.length === 0) {
-    listEl.innerHTML = `<div class="empty-card"><p>这里还没有内容</p></div>`;
-  } else {
-    listEl.innerHTML = list.map(renderRowItem).join('');
-    bindRowClicks(listEl);
-  }
-
+  renderCategoryList();
   showOnly('category');
 }
 
@@ -622,6 +670,18 @@ function bindEvents() {
   document.getElementById('btn-save-important').addEventListener('click', saveImportantNote);
   document.getElementById('btn-cat-back').addEventListener('click', goHome);
   document.getElementById('btn-export-backup').addEventListener('click', exportBackup);
+  document.getElementById('btn-cat-more').addEventListener('click', () => {
+    catDisplayLimit += 30;
+    renderCategoryList();
+  });
+
+  const catSearch = document.getElementById('cat-search');
+  catSearch.addEventListener('input', renderCategoryList);
+  document.getElementById('cat-search-clear').addEventListener('click', () => {
+    catSearch.value = '';
+    renderCategoryList();
+    catSearch.focus();
+  });
   document.getElementById('btn-detail-back').addEventListener('click', goBackFromDetail);
   document.getElementById('btn-detail-save').addEventListener('click', toggleSaveCurrent);
   document.getElementById('btn-add-cancel').addEventListener('click', goHome);
