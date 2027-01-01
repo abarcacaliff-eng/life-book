@@ -141,6 +141,7 @@ function showOnly(viewName) {
   ['home', 'category', 'detail', 'add', 'myths', 'preface'].forEach(v => {
     document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
   });
+  document.getElementById('detail-bottom-bar')?.classList.toggle('hidden', viewName !== 'detail');
   currentView = viewName;
   window.scrollTo({ top: 0, behavior: 'instant' });
 }

@@ -157,16 +157,6 @@
       </nav>
 
       <article id="detail-content" class="detail-card"></article>
-
-      <!-- 手机单手底部顺手栏：大拇指直接切上一条/下一条/收藏/返回 -->
-      <div id="detail-bottom-bar" class="detail-bottom-bar">
-        <button id="btn-bar-back" class="bar-btn" type="button">‹ 返回</button>
-        <div class="bar-nav-group">
-          <button id="btn-bar-prev" class="bar-btn" type="button">上一条</button>
-          <button id="btn-bar-next" class="bar-btn" type="button">下一条</button>
-        </div>
-        <button id="btn-bar-save" class="bar-btn bar-save" type="button">收藏</button>
-      </div>
     </section>
 
     <!-- ==================== 视图 4：记一个办法 ==================== -->
@@ -292,6 +282,16 @@
       </article>
     </section>
 
+  </div>
+
+  <!-- 手机单手底部顺手栏（置于顶层，确保在所有移动浏览器中稳定吸底） -->
+  <div id="detail-bottom-bar" class="detail-bottom-bar hidden">
+    <button id="btn-bar-back" class="bar-btn" type="button">‹ 返回</button>
+    <div class="bar-nav-group">
+      <button id="btn-bar-prev" class="bar-btn" type="button">上一条</button>
+      <button id="btn-bar-next" class="bar-btn" type="button">下一条</button>
+    </div>
+    <button id="btn-bar-save" class="bar-btn bar-save" type="button">收藏</button>
   </div>
 
   <!-- 极简底部轻提示 -->
