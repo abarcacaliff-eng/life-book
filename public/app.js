@@ -8,6 +8,7 @@ const CATEGORY_META = {
 
 const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
 const IMPORTANT_KEY = 'life-book-important-note';
+const SAVED_MYTHS_KEY = 'life-book-saved-myths-v1';
 
 // 口语同义词扩展表：让用户怎么口语问都能精准搜到
 const SYNONYM_GROUPS = [
@@ -43,7 +44,9 @@ let activeSubCat = '全部';
 let activeMythGroup = '全部';
 let catDisplayLimit = 30;
 let activeTipId = null;
+let activeDetailKind = 'tip'; // 'tip' | 'myth'
 let currentBrowseIds = [];
+let savedMythIds = new Set();
 let prevViewBeforeDetail = 'home';
 let checkedNeeds = {};
 let addSelectedCat = 'reuse';
@@ -117,12 +120,54 @@ async function loadTips() {
 
 async function loadMyths() {
   try {
+    const rawSaved = localStorage.getItem(SAVED_MYTHS_KEY);
+    if (rawSaved) savedMythIds = new Set(JSON.parse(rawSaved));
+  } catch {
+    savedMythIds = new Set();
+  }
+  try {
     const res = await fetch('/myths.json');
     const data = await res.json();
     mythGroups = Array.isArray(data) ? data : [];
   } catch {
     mythGroups = [];
   }
+}
+
+function getAllMythsFlat() {
+  const flat = [];
+  mythGroups.forEach(g => {
+    (g.items || []).forEach(item => flat.push({ ...item, group: g.group }));
+  });
+  return flat;
+}
+
+function renderMythRow(item, hlQuery = '') {
+  const isSaved = savedMythIds.has(item.id);
+  return `
+    <button class="myth-card" type="button" data-myth-id="${escapeHtml(item.id)}">
+      <div class="myth-card-body">
+        <div class="myth-wrong">
+          <span class="myth-tag-wrong">误区</span>
+          <span>${hlQuery ? highlightText(item.wrong, hlQuery) : escapeHtml(item.wrong)}</span>
+          ${isSaved ? '<span title="已存下来">🔖</span>' : ''}
+        </div>
+        <div class="myth-right">${hlQuery ? highlightText(item.right, hlQuery) : escapeHtml(item.right)}</div>
+      </div>
+      <span class="list-row-arrow" aria-hidden="true">›</span>
+    </button>
+  `;
+}
+
+function bindMythClicks(container, idsOrder = null) {
+  const rows = Array.from(container.querySelectorAll('.myth-card[data-myth-id]'));
+  const order = idsOrder || rows.map(b => b.dataset.mythId);
+  rows.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentBrowseIds = order;
+      openMythDetail(btn.dataset.mythId);
+    });
+  });
 }
 
 function exportBackup() {
@@ -205,22 +250,19 @@ function renderMythsView() {
     return;
   }
 
+  const flatVisibleIds = [];
   container.innerHTML = visibleGroups.map(g => `
     <div class="section-block">
       <h3 class="section-heading">${escapeHtml(g.group)}（${g.items.length}）</h3>
       <div class="list-group">
-        ${g.items.map(item => `
-          <div class="myth-card">
-            <div class="myth-wrong">
-              <span class="myth-tag-wrong">误区</span>
-              <span>${q ? highlightText(item.wrong, q) : escapeHtml(item.wrong)}</span>
-            </div>
-            <div class="myth-right">${q ? highlightText(item.right, q) : escapeHtml(item.right)}</div>
-          </div>
-        `).join('')}
+        ${g.items.map(item => {
+          flatVisibleIds.push(item.id);
+          return renderMythRow(item, q);
+        }).join('')}
       </div>
     </div>
   `).join('');
+  bindMythClicks(container, flatVisibleIds);
 }
 
 function openMythsView() {
@@ -382,22 +424,15 @@ function onSearchInput() {
     }
     if (matchedMyths.length > 0) {
       html += `
-        <h2 class="section-heading" style="margin-top:${matched.length ? '14px' : '0'}">相关生活误区提醒（${matchedMyths.length} 条）</h2>
+        <h2 class="section-heading" style="margin-top:${matched.length ? '14px' : '0'}">相关生活中的误区（${matchedMyths.length} 条）</h2>
         <div class="list-group">
-          ${matchedMyths.map(m => `
-            <div class="myth-card">
-              <div class="myth-wrong">
-                <span class="myth-tag-wrong">误区</span>
-                <span>${highlightText(m.wrong, q)}</span>
-              </div>
-              <div class="myth-right">${highlightText(m.right, q)}</div>
-            </div>
-          `).join('')}
+          ${matchedMyths.map(m => renderMythRow(m, q)).join('')}
         </div>
       `;
     }
     resArea.innerHTML = html;
     bindRowClicks(resArea, matched.map(t => t.id));
+    bindMythClicks(resArea, matchedMyths.map(m => m.id));
   }
 }
 
@@ -518,13 +553,25 @@ function openCategory(catId) {
 
 function openDetail(tipId) {
   prevViewBeforeDetail = currentView;
+  activeDetailKind = 'tip';
   activeTipId = tipId;
   renderDetail();
   showOnly('detail');
 }
 
+function openMythDetail(mythId) {
+  prevViewBeforeDetail = currentView;
+  activeDetailKind = 'myth';
+  activeTipId = mythId;
+  renderDetail();
+  showOnly('detail');
+}
+
 function goBackFromDetail() {
-  if (prevViewBeforeDetail === 'category' && activeCat) {
+  if (prevViewBeforeDetail === 'myths') {
+    renderMythsView();
+    showOnly('myths');
+  } else if (prevViewBeforeDetail === 'category' && activeCat) {
     openCategory(activeCat);
   } else {
     goHome();
@@ -532,6 +579,21 @@ function goBackFromDetail() {
 }
 
 async function toggleSaveCurrent() {
+  if (activeDetailKind === 'myth') {
+    if (savedMythIds.has(activeTipId)) {
+      savedMythIds.delete(activeTipId);
+      showToast('已取消收藏');
+    } else {
+      savedMythIds.add(activeTipId);
+      showToast('已收藏这条误区提醒');
+    }
+    try {
+      localStorage.setItem(SAVED_MYTHS_KEY, JSON.stringify(Array.from(savedMythIds)));
+    } catch {}
+    renderDetail();
+    return;
+  }
+
   const tip = tips.find(t => t.id === activeTipId);
   if (!tip) return;
   const nextSaved = !tip.saved;
@@ -563,16 +625,16 @@ async function deleteCurrentTip() {
   goHome();
 }
 
-function updateDetailBottomBar(tip) {
-  const idx = currentBrowseIds.indexOf(tip.id);
+function updateDetailBottomBar(id, isSaved) {
+  const idx = currentBrowseIds.indexOf(id);
   const prevBtn = document.getElementById('btn-bar-prev');
   const nextBtn = document.getElementById('btn-bar-next');
   const saveBtn = document.getElementById('btn-bar-save');
 
   prevBtn.disabled = idx <= 0;
   nextBtn.disabled = idx === -1 || idx >= currentBrowseIds.length - 1;
-  saveBtn.textContent = tip.saved ? '🔖 已存' : '🔖 收藏';
-  saveBtn.className = tip.saved ? 'bar-btn bar-save saved' : 'bar-btn bar-save';
+  saveBtn.textContent = isSaved ? '🔖 已存' : '🔖 收藏';
+  saveBtn.className = isSaved ? 'bar-btn bar-save saved' : 'bar-btn bar-save';
 }
 
 function stepDetail(delta) {
@@ -584,10 +646,43 @@ function stepDetail(delta) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+function renderMythDetail(myth) {
+  const isSaved = savedMythIds.has(myth.id);
+  updateDetailBottomBar(myth.id, isSaved);
+
+  document.getElementById('detail-back-label').textContent =
+    prevViewBeforeDetail === 'myths' ? '生活中的误区' : '首页';
+
+  const saveBtn = document.getElementById('btn-detail-save');
+  saveBtn.textContent = isSaved ? '🔖 已存下来' : '存下来以后看';
+  saveBtn.className = isSaved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
+
+  const idx = currentBrowseIds.indexOf(myth.id);
+  const progressText = idx !== -1 ? `第 ${idx + 1} / ${currentBrowseIds.length} 条` : '生活中的误区';
+
+  document.getElementById('detail-content').innerHTML = `
+    <div class="myth-detail-group">${escapeHtml(myth.group)} · ${progressText}</div>
+    <div class="myth-detail-wrong-box">
+      <div class="myth-detail-label">常见误区</div>
+      <h2 class="myth-detail-wrong-text">${escapeHtml(myth.wrong)}</h2>
+    </div>
+    <div class="myth-detail-right-box">
+      <div class="myth-detail-right-label">真相与正确做法</div>
+      <p class="myth-detail-right-text">${escapeHtml(myth.right)}</p>
+    </div>
+  `;
+}
+
 function renderDetail() {
+  if (activeDetailKind === 'myth') {
+    const myth = getAllMythsFlat().find(m => m.id === activeTipId);
+    if (myth) renderMythDetail(myth);
+    return;
+  }
+
   const tip = tips.find(t => t.id === activeTipId);
   if (!tip) return;
-  updateDetailBottomBar(tip);
+  updateDetailBottomBar(tip.id, tip.saved);
 
   document.getElementById('detail-back-label').textContent =
     prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页';

@@ -435,15 +435,31 @@ button {
 }
 
 .myth-card {
+  width: 100%;
+  text-align: left;
   padding: 16px 18px;
   border-bottom: 1px solid var(--border);
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: background-color 0.12s ease;
+}
+
+.myth-card:hover {
+  background: var(--surface);
 }
 
 .myth-card:last-child {
   border-bottom: none;
+}
+
+.myth-card-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .myth-wrong {
@@ -469,8 +485,62 @@ button {
 .myth-right {
   font-size: 14px;
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.55;
   padding-left: 42px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 误区单独放大详情样式（大字护眼易读） */
+.myth-detail-group {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  letter-spacing: 0.03em;
+}
+
+.myth-detail-wrong-box {
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.myth-detail-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.myth-detail-wrong-text {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.myth-detail-right-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+.myth-detail-right-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.myth-detail-right-text {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--text);
 }
 
 /* 序言扉页引子与完整阅读页 */
