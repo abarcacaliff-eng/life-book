@@ -44,12 +44,20 @@ let activeCat = null;
 let activeSubCat = '全部';
 let activeMythGroup = '全部';
 let catDisplayLimit = 30;
+const SVG_MOON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const SVG_SUN = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const SVG_BOOKMARK_FILL = '<svg class="icon-svg-bookmark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+const SVG_BOOKMARK_LINE = '<svg class="inline-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+const SVG_LOCK = '<svg class="icon-svg-lock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+const SVG_FOLDER = '<svg class="inline-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+
 let activeTipId = null;
 let activeDetailKind = 'tip'; // 'tip' | 'myth'
 let currentBrowseIds = [];
 let userFolders = [...DEFAULT_FOLDERS];
 let savedMythsMap = {}; // { mythId: folderName }
 let folderSheetMode = 'pick'; // 'pick' | 'manage'
+let todayEntry = null; // { kind: 'tip'|'myth', id, tag, title, body }
 let prevViewBeforeDetail = 'home';
 let checkedNeeds = {};
 let addSelectedCat = 'reuse';
@@ -189,7 +197,7 @@ function renderMythRow(item, hlQuery = '') {
         <div class="myth-wrong">
           <span class="myth-tag-wrong">误区</span>
           <span>${hlQuery ? highlightText(item.wrong, hlQuery) : escapeHtml(item.wrong)}</span>
-          ${folder ? `<span title="已收进「${escapeHtml(folder)}」">🔖</span>` : ''}
+          ${folder ? `<span title="已收进「${escapeHtml(folder)}」">${SVG_BOOKMARK_FILL}</span>` : ''}
         </div>
         <div class="myth-right">${hlQuery ? highlightText(item.right, hlQuery) : escapeHtml(item.right)}</div>
       </div>
@@ -371,8 +379,8 @@ function highlightText(text, rawQuery) {
 
 function renderRowItem(tip, hlQuery = '') {
   const badges = [];
-  if (tip.isPrivate) badges.push('<span title="仅自己可见">🔒</span>');
-  if (tip.saved) badges.push('<span title="已存下来">🔖</span>');
+  if (tip.isPrivate) badges.push(`<span title="仅自己可见">${SVG_LOCK}</span>`);
+  if (tip.saved) badges.push(`<span title="已存下来">${SVG_BOOKMARK_FILL}</span>`);
 
   return `
     <button class="list-row" type="button" data-tip-id="${escapeHtml(tip.id)}">
@@ -405,8 +413,64 @@ function getTotalSavedCount() {
   return tipSaved + mythSaved;
 }
 
+function buildTodayPool() {
+  const pool = [];
+  tips.filter(t => !t.isPrivate).forEach(t => {
+    const catName = CATEGORY_META[t.cat]?.title || '生活办法';
+    pool.push({ kind: 'tip', id: t.id, tag: t.subCat || catName, title: t.title, body: t.oneLine });
+  });
+  getAllMythsFlat().forEach(m => {
+    pool.push({ kind: 'myth', id: m.id, tag: '生活中的误区', title: m.wrong, body: m.right });
+  });
+  return pool;
+}
+
+function pickTodayEntry(forceRandom = false) {
+  const pool = buildTodayPool();
+  const card = document.getElementById('today-card');
+  if (!pool.length) {
+    card?.classList.add('hidden');
+    return;
+  }
+
+  let chosen;
+  if (forceRandom && pool.length > 1) {
+    let tries = 0;
+    do {
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+      tries++;
+    } while (todayEntry && chosen.id === todayEntry.id && tries < 6);
+  } else if (todayEntry) {
+    chosen = pool.find(p => p.id === todayEntry.id && p.kind === todayEntry.kind) || pool[0];
+  } else {
+    const now = new Date();
+    const daySeed = now.getFullYear() * 1000 + (now.getMonth() + 1) * 40 + now.getDate();
+    chosen = pool[daySeed % pool.length];
+  }
+
+  todayEntry = chosen;
+  const now = new Date();
+  const dateStr = `${now.getMonth() + 1} 月 ${now.getDate()} 日`;
+  document.getElementById('today-label').textContent = `今日一页 · ${dateStr} · ${chosen.tag}`;
+  document.getElementById('today-title').textContent = chosen.title;
+  document.getElementById('today-body').textContent = chosen.body;
+  card?.classList.remove('hidden');
+}
+
+function openTodayEntry() {
+  if (!todayEntry) return;
+  if (todayEntry.kind === 'myth') {
+    currentBrowseIds = getAllMythsFlat().map(m => m.id);
+    openMythDetail(todayEntry.id);
+  } else {
+    currentBrowseIds = tips.filter(t => !t.isPrivate).map(t => t.id);
+    openDetail(todayEntry.id);
+  }
+}
+
 function renderHome() {
   document.getElementById('saved-count').textContent = getTotalSavedCount();
+  pickTodayEntry(false);
 
   const publicTips = tips.filter(t => !t.isPrivate);
   const featured = document.getElementById('home-featured-list');
@@ -728,7 +792,7 @@ function renderFolderSheet() {
     unsaveBtn.classList.add('hidden');
     listEl.innerHTML = userFolders.map(name => `
       <div class="sheet-folder-item">
-        <span>📁 ${escapeHtml(name)}</span>
+        <span style="display:inline-flex;align-items:center;gap:8px">${SVG_FOLDER}<span>${escapeHtml(name)}</span></span>
         ${userFolders.length > 1
           ? `<button class="sheet-folder-del" type="button" data-del-folder="${escapeHtml(name)}">删除</button>`
           : '<span style="font-size:12px;color:var(--muted)">默认保留</span>'}
@@ -743,7 +807,7 @@ function renderFolderSheet() {
     unsaveBtn.classList.toggle('hidden', !curFolder);
     listEl.innerHTML = userFolders.map(name => `
       <button class="sheet-folder-item ${curFolder === name ? 'active' : ''}" type="button" data-pick-folder="${escapeHtml(name)}">
-        <span>📁 ${escapeHtml(name)}</span>
+        <span style="display:inline-flex;align-items:center;gap:8px">${SVG_FOLDER}<span>${escapeHtml(name)}</span></span>
         <span>${curFolder === name ? '✓ 当前' : '存入'}</span>
       </button>
     `).join('');
@@ -888,7 +952,7 @@ function updateDetailBottomBar(id, isSaved) {
 
   prevBtn.disabled = idx <= 0;
   nextBtn.disabled = idx === -1 || idx >= currentBrowseIds.length - 1;
-  saveBtn.textContent = isSaved ? '🔖 已存' : '🔖 收藏';
+  saveBtn.innerHTML = isSaved ? `${SVG_BOOKMARK_LINE}<span>已存</span>` : `${SVG_BOOKMARK_LINE}<span>收藏</span>`;
   saveBtn.className = isSaved ? 'bar-btn bar-save saved' : 'bar-btn bar-save';
 }
 
@@ -912,7 +976,7 @@ function renderMythDetail(myth) {
       : (prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页');
 
   const saveBtn = document.getElementById('btn-detail-save');
-  saveBtn.textContent = isSaved ? `🔖 ${folder}` : '存下来以后看';
+  saveBtn.innerHTML = isSaved ? `${SVG_BOOKMARK_LINE}<span>${escapeHtml(folder)}</span>` : '存下来以后看';
   saveBtn.className = isSaved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
 
   const idx = currentBrowseIds.indexOf(myth.id);
@@ -946,7 +1010,7 @@ function renderDetail() {
     prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页';
 
   const saveBtn = document.getElementById('btn-detail-save');
-  saveBtn.textContent = tip.saved ? `🔖 ${getTipFolder(tip)}` : '存下来以后看';
+  saveBtn.innerHTML = tip.saved ? `${SVG_BOOKMARK_LINE}<span>${escapeHtml(getTipFolder(tip))}</span>` : '存下来以后看';
   saveBtn.className = tip.saved ? 'pill-btn pill-primary' : 'pill-btn pill-secondary';
 
   const photoHtml = tip.image
@@ -1214,7 +1278,7 @@ function applyTheme(theme) {
   localStorage.setItem('life-book-theme', mode);
   const btn = document.getElementById('btn-theme-toggle');
   if (btn) {
-    btn.textContent = mode === 'dark' ? '☀️' : '🌙';
+    btn.innerHTML = mode === 'dark' ? SVG_SUN : SVG_MOON;
     btn.title = mode === 'dark' ? '切换到浅色模式' : '切换到深色模式';
   }
 }
@@ -1257,6 +1321,8 @@ function bindEvents() {
   });
   document.getElementById('btn-open-saved').addEventListener('click', () => openCategory('saved'));
   document.getElementById('btn-open-add').addEventListener('click', () => openAddView());
+  document.getElementById('btn-today-shuffle').addEventListener('click', () => pickTodayEntry(true));
+  document.getElementById('btn-today-open').addEventListener('click', openTodayEntry);
   document.getElementById('btn-open-myths').addEventListener('click', openMythsView);
   document.getElementById('btn-myths-back').addEventListener('click', goHome);
   const mythsSearch = document.getElementById('myths-search');

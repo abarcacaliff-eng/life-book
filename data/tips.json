@@ -26,9 +26,10 @@
     "sourceUrl": "",
     "image": "",
     "isPrivate": false,
-    "saved": false,
+    "saved": true,
     "createdAt": "2026-12-31T10:00:00.000Z",
-    "subCat": "衣物去渍"
+    "subCat": "衣物去渍",
+    "savedFolder": "以后想试"
   },
   {
     "id": "t-glue",

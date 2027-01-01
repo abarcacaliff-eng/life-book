@@ -10,6 +10,11 @@
   --primary-text: #faf8f3;
   --danger: #c44536;
   --warn: #b46927;
+  --c-clean-bg: #e4eff1; --c-clean-fg: #347480;
+  --c-reuse-bg: #f1e8de; --c-reuse-fg: #9c6644;
+  --c-cook-bg:  #f4ecd9; --c-cook-fg:  #a6752b;
+  --c-fix-bg:   #e3eee9; --c-fix-fg:   #2e6f5e;
+  --c-myth-bg:  #f4e7e2; --c-myth-fg:  #b5533c;
   --shadow: 0 1px 2px rgba(44, 40, 37, 0.04), 0 4px 14px rgba(44, 40, 37, 0.03);
   --shadow-hover: 0 2px 6px rgba(44, 40, 37, 0.07), 0 8px 22px rgba(44, 40, 37, 0.05);
 }
@@ -26,6 +31,11 @@
   --primary-text: #141c19;
   --danger: #e57368;
   --warn: #dca05c;
+  --c-clean-bg: rgba(95, 168, 180, 0.16); --c-clean-fg: #7ec2ce;
+  --c-reuse-bg: rgba(196, 145, 108, 0.16); --c-reuse-fg: #d6a47e;
+  --c-cook-bg:  rgba(212, 168, 92, 0.16); --c-cook-fg:  #e0b872;
+  --c-fix-bg:   rgba(99, 176, 154, 0.16); --c-fix-fg:   #63b09a;
+  --c-myth-bg:  rgba(214, 114, 92, 0.16); --c-myth-fg:  #e08c79;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
@@ -248,10 +258,112 @@ button {
 
 .search-icon {
   position: absolute;
-  left: 16px;
-  font-size: 16px;
+  left: 15px;
+  color: var(--muted);
   pointer-events: none;
-  opacity: 0.65;
+}
+
+.inline-svg {
+  flex-shrink: 0;
+}
+
+.icon-svg-bookmark {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.icon-svg-lock {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+/* 今日一页轻卡片 */
+.today-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 16px 18px 16px 21px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.today-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 15px;
+  bottom: 15px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+  opacity: 0.75;
+}
+
+.today-card:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-hover);
+}
+
+.today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.today-date {
+  font-weight: 600;
+  color: var(--primary);
+  letter-spacing: 0.02em;
+}
+
+.shuffle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 8px;
+  border-radius: 999px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.shuffle-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.today-open-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.today-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.today-body {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .search-box input {
@@ -379,6 +491,12 @@ button {
   justify-content: center;
   margin-bottom: 6px;
 }
+
+.badge-clean { background: var(--c-clean-bg); color: var(--c-clean-fg); }
+.badge-reuse { background: var(--c-reuse-bg); color: var(--c-reuse-fg); }
+.badge-cook  { background: var(--c-cook-bg);  color: var(--c-cook-fg); }
+.badge-fix   { background: var(--c-fix-bg);   color: var(--c-fix-fg); }
+.badge-myth  { background: var(--c-myth-bg);  color: var(--c-myth-fg); }
 
 .cat-title {
   font-size: 17px;
@@ -782,6 +900,10 @@ button {
   font-weight: 500;
   color: var(--text);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   transition: background-color 0.12s ease, opacity 0.12s ease;
 }
 
