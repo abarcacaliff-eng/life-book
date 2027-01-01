@@ -157,6 +157,16 @@
       </nav>
 
       <article id="detail-content" class="detail-card"></article>
+
+      <!-- 手机单手底部顺手栏：大拇指直接切上一条/下一条/收藏/返回 -->
+      <div id="detail-bottom-bar" class="detail-bottom-bar">
+        <button id="btn-bar-back" class="bar-btn" type="button">‹ 返回</button>
+        <div class="bar-nav-group">
+          <button id="btn-bar-prev" class="bar-btn" type="button">上一条</button>
+          <button id="btn-bar-next" class="bar-btn" type="button">下一条</button>
+        </div>
+        <button id="btn-bar-save" class="bar-btn bar-save" type="button">收藏</button>
+      </div>
     </section>
 
     <!-- ==================== 视图 4：记一个办法 ==================== -->
@@ -178,6 +188,16 @@
       </div>
 
       <div class="form-card">
+        <!-- 3 秒偷懒快记：粘一整段文字自动拆分成标题、步骤与分类 -->
+        <div class="quick-parse-box">
+          <div class="quick-parse-head">
+            <span class="soft-box-title">✨ 粘贴一整段文字，自动帮你整理</span>
+            <button id="btn-quick-parse" class="pill-btn pill-primary parse-btn" type="button">一键整理</button>
+          </div>
+          <textarea id="quick-paste-input" class="textarea-input parse-textarea" rows="3"
+            placeholder="把小红书、微信或问 AI 得来的整段话直接粘贴到这里，点「一键整理」自动拆成标题和步骤…"></textarea>
+        </div>
+
         <label class="field">
           <span class="field-label">是什么事，或者什么东西？</span>
           <input id="add-title" class="text-input" type="text" placeholder="比如：玻璃果酱瓶用来装红豆防潮" />

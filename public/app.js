@@ -9,6 +9,31 @@ const CATEGORY_META = {
 const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
 const IMPORTANT_KEY = 'life-book-important-note';
 
+// 口语同义词扩展表：让用户怎么口语问都能精准搜到
+const SYNONYM_GROUPS = [
+  ['臭', '味', '异味', '反味', '发臭', '除味', '净味', '地漏'],
+  ['白鞋', '小白鞋', '球鞋', '帆布鞋', '发黄', '鞋边'],
+  ['粘', '胶', '粘东西', '贴', '选胶', '结构胶', '玻璃胶', '免钉胶', '云石胶', '美容胶'],
+  ['堵', '堵塞', '不通', '下水慢', '疏通', '下水道', '排水'],
+  ['油', '油点', '油渍', '油污', '去油', '油烟'],
+  ['霉', '发霉', '黑点', '发黑', '除霉', '霉斑'],
+  ['冻', '解冻', '冻肉', '化冰'],
+  ['锈', '生锈', '铁锈', '除锈'],
+  ['烫', '烫伤', '烧伤'],
+  ['虫', '生虫', '防虫', '米虫', '小飞虫'],
+  ['结冰', '结霜', '冰箱'],
+  ['不凉', '不制冷', '空调', '滤网'],
+  ['漏水', '滴水', '渗水', '水龙头', '马桶'],
+  ['线', '数据线', '充电线', '理线', '电线'],
+  ['盒', '纸盒', '纸箱', '硬纸盒', '快递盒', '鞋盒'],
+  ['袋', '奶茶袋', '保温袋', '塑料袋', '保鲜袋'],
+  ['瓶', '玻璃瓶', '玻璃罐', '塑料瓶', '矿泉水瓶'],
+  ['腥', '去腥', '鱼腥', '膻味'],
+  ['焦', '糊', '烧黑', '锅底'],
+  ['划痕', '刮花', '磕碰', '修补'],
+  ['响', '异响', '吱呀', '卡顿', '门轴']
+];
+
 let tips = [];
 let mythGroups = [];
 let useServerApi = false;
@@ -17,6 +42,7 @@ let activeCat = null;
 let activeSubCat = '全部';
 let catDisplayLimit = 30;
 let activeTipId = null;
+let currentBrowseIds = [];
 let prevViewBeforeDetail = 'home';
 let checkedNeeds = {};
 let addSelectedCat = 'reuse';
@@ -157,7 +183,62 @@ function openMythsView() {
   showOnly('myths');
 }
 
-function renderRowItem(tip) {
+function expandQueryTerms(rawQuery) {
+  const tokens = rawQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.map(tok => {
+    const expanded = new Set([tok]);
+    for (const group of SYNONYM_GROUPS) {
+      if (group.some(w => tok.includes(w) || w.includes(tok))) {
+        group.forEach(w => expanded.add(w));
+      }
+    }
+    return { raw: tok, variants: Array.from(expanded) };
+  });
+}
+
+function scoreTipMatch(tip, termGroups) {
+  const title = (tip.title || '').toLowerCase();
+  const oneLine = (tip.oneLine || '').toLowerCase();
+  const subCat = (tip.subCat || '').toLowerCase();
+  const kws = (tip.keywords || []).join(' ').toLowerCase();
+  const rowsText = Array.isArray(tip.rows) ? tip.rows.map(r => `${r.what} ${r.use}`).join(' ').toLowerCase() : '';
+  const stepsText = Array.isArray(tip.steps) ? tip.steps.join(' ').toLowerCase() : '';
+  const allText = `${title} ${oneLine} ${subCat} ${kws} ${rowsText} ${stepsText}`;
+
+  let totalScore = 0;
+  for (const tg of termGroups) {
+    let best = 0;
+    if (title.includes(tg.raw)) best = Math.max(best, 10);
+    else if (kws.includes(tg.raw) || subCat.includes(tg.raw)) best = Math.max(best, 7);
+    else if (oneLine.includes(tg.raw) || rowsText.includes(tg.raw)) best = Math.max(best, 5);
+    else if (stepsText.includes(tg.raw)) best = Math.max(best, 3);
+
+    if (best === 0) {
+      for (const v of tg.variants) {
+        if (title.includes(v)) { best = Math.max(best, 6); break; }
+        if (kws.includes(v) || oneLine.includes(v) || rowsText.includes(v)) { best = Math.max(best, 4); break; }
+        if (allText.includes(v)) { best = Math.max(best, 2); }
+      }
+    }
+    if (best === 0) return 0; // 多词搜索要求每个词组都有关联命中
+    totalScore += best;
+  }
+  return totalScore;
+}
+
+function highlightText(text, rawQuery) {
+  const safe = escapeHtml(text);
+  const tokens = (rawQuery || '').trim().split(/\s+/).filter(t => t.length >= 1);
+  if (!tokens.length) return safe;
+  const pattern = tokens.map(t => escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  try {
+    return safe.replace(new RegExp(`(${pattern})`, 'gi'), '<mark class="hl-mark">$1</mark>');
+  } catch {
+    return safe;
+  }
+}
+
+function renderRowItem(tip, hlQuery = '') {
   const badges = [];
   if (tip.isPrivate) badges.push('<span title="仅自己可见">🔒</span>');
   if (tip.saved) badges.push('<span title="已存下来">🔖</span>');
@@ -166,19 +247,24 @@ function renderRowItem(tip) {
     <button class="list-row" type="button" data-tip-id="${escapeHtml(tip.id)}">
       <div class="list-row-main">
         <div class="list-row-title">
-          <span>${escapeHtml(tip.title)}</span>
+          <span>${hlQuery ? highlightText(tip.title, hlQuery) : escapeHtml(tip.title)}</span>
           ${badges.join('')}
         </div>
-        <div class="list-row-sub">${escapeHtml(tip.oneLine)}</div>
+        <div class="list-row-sub">${hlQuery ? highlightText(tip.oneLine, hlQuery) : escapeHtml(tip.oneLine)}</div>
       </div>
       <span class="list-row-arrow" aria-hidden="true">›</span>
     </button>
   `;
 }
 
-function bindRowClicks(container) {
-  container.querySelectorAll('.list-row').forEach(btn => {
-    btn.addEventListener('click', () => openDetail(btn.dataset.tipId));
+function bindRowClicks(container, idsOrder = null) {
+  const rows = Array.from(container.querySelectorAll('.list-row'));
+  const order = idsOrder || rows.map(b => b.dataset.tipId);
+  rows.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentBrowseIds = order;
+      openDetail(btn.dataset.tipId);
+    });
   });
 }
 
@@ -211,28 +297,19 @@ function onSearchInput() {
   defArea.classList.add('hidden');
   resArea.classList.remove('hidden');
 
-  const matched = tips.filter(t => {
-    const inRows = Array.isArray(t.rows)
-      ? t.rows.some(r => `${r.what} ${r.use}`.toLowerCase().includes(q))
-      : false;
-    const inSteps = Array.isArray(t.steps)
-      ? t.steps.some(s => s.toLowerCase().includes(q))
-      : false;
-    return (
-      t.title.toLowerCase().includes(q) ||
-      t.oneLine.toLowerCase().includes(q) ||
-      (t.keywords || []).some(k => k.toLowerCase().includes(q)) ||
-      inRows ||
-      inSteps
-    );
-  });
+  const termGroups = expandQueryTerms(q);
+  const matched = tips
+    .map(t => ({ tip: t, score: scoreTipMatch(t, termGroups) }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(x => x.tip);
 
   const matchedMyths = [];
   mythGroups.forEach(g => {
     (g.items || []).forEach(item => {
-      if (`${item.wrong} ${item.right} ${g.group}`.toLowerCase().includes(q)) {
-        matchedMyths.push({ ...item, group: g.group });
-      }
+      const text = `${item.wrong} ${item.right} ${g.group}`.toLowerCase();
+      const hit = termGroups.every(tg => tg.variants.some(v => text.includes(v)));
+      if (hit) matchedMyths.push({ ...item, group: g.group });
     });
   });
 
@@ -249,8 +326,8 @@ function onSearchInput() {
     let html = '';
     if (matched.length > 0) {
       html += `
-        <h2 class="section-heading">找到 ${matched.length} 个相关办法</h2>
-        <div class="list-group">${matched.map(renderRowItem).join('')}</div>
+        <h2 class="section-heading">找到 ${matched.length} 个相关办法（按相关度排序）</h2>
+        <div class="list-group">${matched.slice(0, 30).map(t => renderRowItem(t, q)).join('')}</div>
       `;
     }
     if (matchedMyths.length > 0) {
@@ -261,16 +338,16 @@ function onSearchInput() {
             <div class="myth-card">
               <div class="myth-wrong">
                 <span class="myth-tag-wrong">误区</span>
-                <span>${escapeHtml(m.wrong)}</span>
+                <span>${highlightText(m.wrong, q)}</span>
               </div>
-              <div class="myth-right">${escapeHtml(m.right)}</div>
+              <div class="myth-right">${highlightText(m.right, q)}</div>
             </div>
           `).join('')}
         </div>
       `;
     }
     resArea.innerHTML = html;
-    bindRowClicks(resArea);
+    bindRowClicks(resArea, matched.map(t => t.id));
   }
 }
 
@@ -331,22 +408,11 @@ function renderCategoryList() {
     ? baseList.filter(t => t.subCat === activeSubCat)
     : baseList;
 
-  const filtered = !q ? subFiltered : subFiltered.filter(t => {
-    const inRows = Array.isArray(t.rows)
-      ? t.rows.some(r => `${r.what} ${r.use}`.toLowerCase().includes(q))
-      : false;
-    const inSteps = Array.isArray(t.steps)
-      ? t.steps.some(s => s.toLowerCase().includes(q))
-      : false;
-    return (
-      t.title.toLowerCase().includes(q) ||
-      t.oneLine.toLowerCase().includes(q) ||
-      (t.subCat || '').toLowerCase().includes(q) ||
-      (t.keywords || []).some(k => k.toLowerCase().includes(q)) ||
-      inRows ||
-      inSteps
-    );
-  });
+  const filtered = !q ? subFiltered : subFiltered
+    .map(t => ({ tip: t, score: scoreTipMatch(t, expandQueryTerms(q)) }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(x => x.tip);
 
   const listEl = document.getElementById('cat-list');
   const moreBtn = document.getElementById('btn-cat-more');
@@ -358,8 +424,8 @@ function renderCategoryList() {
   }
 
   const visible = q ? filtered : filtered.slice(0, catDisplayLimit);
-  listEl.innerHTML = visible.map(renderRowItem).join('');
-  bindRowClicks(listEl);
+  listEl.innerHTML = visible.map(t => renderRowItem(t, q)).join('');
+  bindRowClicks(listEl, filtered.map(t => t.id));
 
   const remaining = filtered.length - visible.length;
   if (!q && remaining > 0) {
@@ -447,9 +513,31 @@ async function deleteCurrentTip() {
   goHome();
 }
 
+function updateDetailBottomBar(tip) {
+  const idx = currentBrowseIds.indexOf(tip.id);
+  const prevBtn = document.getElementById('btn-bar-prev');
+  const nextBtn = document.getElementById('btn-bar-next');
+  const saveBtn = document.getElementById('btn-bar-save');
+
+  prevBtn.disabled = idx <= 0;
+  nextBtn.disabled = idx === -1 || idx >= currentBrowseIds.length - 1;
+  saveBtn.textContent = tip.saved ? '🔖 已存' : '🔖 收藏';
+  saveBtn.className = tip.saved ? 'bar-btn bar-save saved' : 'bar-btn bar-save';
+}
+
+function stepDetail(delta) {
+  const idx = currentBrowseIds.indexOf(activeTipId);
+  const nextIdx = idx + delta;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= currentBrowseIds.length) return;
+  activeTipId = currentBrowseIds[nextIdx];
+  renderDetail();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
 function renderDetail() {
   const tip = tips.find(t => t.id === activeTipId);
   if (!tip) return;
+  updateDetailBottomBar(tip);
 
   document.getElementById('detail-back-label').textContent =
     prevViewBeforeDetail === 'category' && activeCat ? CATEGORY_META[activeCat].title : '首页';
@@ -551,7 +639,66 @@ function renderDetail() {
   document.getElementById('btn-delete-tip').addEventListener('click', deleteCurrentTip);
 }
 
+function quickParsePastedText() {
+  const raw = (document.getElementById('quick-paste-input').value || '').trim();
+  if (!raw) {
+    showToast('先粘贴一段文字再点整理');
+    return;
+  }
+
+  // 1. 提取链接
+  const urlMatch = raw.match(/https?:\/\/[^\s，。！？）】>]+/i);
+  const foundUrl = urlMatch ? urlMatch[0] : '';
+  const cleaned = raw.replace(/https?:\/\/[^\s，。！？）】>]+/gi, '').trim();
+
+  // 2. 按行或中文句号拆句
+  let lines = cleaned
+    .split(/\r?\n+/)
+    .map(l => l.replace(/^[\s\-•·*]+/, '').trim())
+    .filter(Boolean);
+
+  if (lines.length === 1) {
+    lines = cleaned
+      .split(/[。！？；]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  const title = (lines[0] || '').replace(/^\d+[\.、\s]+/, '').slice(0, 36);
+  let reminder = '';
+  const steps = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].replace(/^\d+[\.、\s]+/, '').trim();
+    if (!line) continue;
+    if (!reminder && /^(注意|提醒|小贴士|贴士|切记|别|不要|建议)/.test(line)) {
+      reminder = line.replace(/^(注意|提醒|小贴士|贴士|切记)[：:\s]*/, '');
+    } else {
+      steps.push(line);
+    }
+  }
+
+  if (steps.length === 0 && lines.length > 0) {
+    steps.push(lines[0]);
+  }
+
+  // 3. 自动判断所属大分类
+  const lower = cleaned.toLowerCase();
+  if (/洗|去油|油渍|除霉|水垢|除味|异味|清洁|脏|刷锅|白鞋/.test(lower)) addSelectedCat = 'clean';
+  else if (/炒|煮|蒸|炖|解冻|去腥|米饭|鸡蛋|排骨|青菜|保鲜|大米|食材|调料/.test(lower)) addSelectedCat = 'cook';
+  else if (/修|漏水|滴水|马桶|地漏|空调|洗衣机|燃气|插座|跳闸|装修|胶|瓷砖|墙面|门锁/.test(lower)) addSelectedCat = 'fix';
+  else addSelectedCat = 'reuse';
+
+  document.getElementById('add-title').value = title;
+  document.getElementById('add-steps').value = steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
+  if (reminder) document.getElementById('add-reminder').value = reminder;
+  if (foundUrl) document.getElementById('add-source').value = foundUrl;
+  renderAddCatPicker();
+  showToast('已整理好，瞄一眼就可以存下来');
+}
+
 function openAddView(prefill = '') {
+  document.getElementById('quick-paste-input').value = '';
   document.getElementById('add-title').value = prefill;
   document.getElementById('add-steps').value = '';
   document.getElementById('add-reminder').value = '';
@@ -728,8 +875,22 @@ function bindEvents() {
   });
   document.getElementById('btn-detail-back').addEventListener('click', goBackFromDetail);
   document.getElementById('btn-detail-save').addEventListener('click', toggleSaveCurrent);
+  document.getElementById('btn-bar-back').addEventListener('click', goBackFromDetail);
+  document.getElementById('btn-bar-prev').addEventListener('click', () => stepDetail(-1));
+  document.getElementById('btn-bar-next').addEventListener('click', () => stepDetail(1));
+  document.getElementById('btn-bar-save').addEventListener('click', toggleSaveCurrent);
+  document.getElementById('btn-quick-parse').addEventListener('click', quickParsePastedText);
   document.getElementById('btn-add-cancel').addEventListener('click', goHome);
   document.getElementById('btn-add-submit').addEventListener('click', submitNewTip);
+
+  // 桌面端键盘快捷键：详情页支持左右切条、ESC 返回
+  document.addEventListener('keydown', e => {
+    if (currentView !== 'detail') return;
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft') stepDetail(-1);
+    else if (e.key === 'ArrowRight') stepDetail(1);
+    else if (e.key === 'Escape') goBackFromDetail();
+  });
 
   const searchInput = document.getElementById('home-search');
   searchInput.addEventListener('input', onSearchInput);

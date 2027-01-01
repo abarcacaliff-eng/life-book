@@ -661,6 +661,107 @@ button {
   color: var(--primary-text);
 }
 
+/* 搜索高亮 */
+.hl-mark {
+  background: rgba(46, 111, 94, 0.16);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+:root[data-theme="dark"] .hl-mark {
+  background: rgba(99, 176, 154, 0.24);
+}
+
+/* 详情页底部单手操作栏 */
+#view-detail {
+  padding-bottom: 78px;
+}
+
+.detail-bottom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 28px), 640px);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 40;
+}
+
+.bar-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bar-btn {
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.bar-btn:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.bar-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.bar-save {
+  color: var(--primary);
+}
+
+.bar-save.saved {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+/* 一键粘贴自动整理框 */
+.quick-parse-box {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quick-parse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.parse-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.parse-textarea {
+  background: var(--card);
+  font-size: 14px;
+  padding: 10px 12px;
+}
+
 /* 分组列表（Apple 设置/备忘录风格） */
 .section-block {
   display: flex;
