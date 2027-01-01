@@ -46,16 +46,28 @@ async function getAllTips(store) {
     return seed;
   }
 
-  // 自动合并新增的官方种子条目，同时保留用户已有收藏、修改和显式删除记录
+  // 自动合并新增的官方种子条目，同时为已有官方条目补全最新 subCat 子分类
   const deletedSet = new Set(await getDeletedIds(store));
-  const existingIds = new Set(existing.map(t => t.id));
+  const seedMap = new Map(seed.map(s => [s.id, s]));
+  let changed = false;
+
+  const updatedExisting = existing.map(item => {
+    const s = seedMap.get(item.id);
+    if (s && s.subCat && item.subCat !== s.subCat) {
+      changed = true;
+      return { ...item, subCat: s.subCat };
+    }
+    return item;
+  });
+
+  const existingIds = new Set(updatedExisting.map(t => t.id));
   const additions = seed.filter(s => !existingIds.has(s.id) && !deletedSet.has(s.id));
-  if (additions.length > 0) {
-    const merged = [...existing, ...additions];
+  if (additions.length > 0 || changed) {
+    const merged = [...updatedExisting, ...additions];
     await store.setJSON(TIPS_KEY, merged);
     return merged;
   }
-  return existing;
+  return updatedExisting;
 }
 
 function extractTipId(pathname) {

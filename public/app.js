@@ -14,6 +14,7 @@ let mythGroups = [];
 let useServerApi = false;
 let currentView = 'home';
 let activeCat = null;
+let activeSubCat = '全部';
 let catDisplayLimit = 30;
 let activeTipId = null;
 let prevViewBeforeDetail = 'home';
@@ -278,6 +279,41 @@ function goHome() {
   showOnly('home');
 }
 
+function renderSubCatTabs(baseList) {
+  const wrap = document.getElementById('cat-subtabs');
+  if (!wrap || activeCat === 'saved') {
+    wrap?.classList.add('hidden');
+    return;
+  }
+
+  const counts = new Map();
+  baseList.forEach(t => {
+    const s = (t.subCat || '').trim();
+    if (s) counts.set(s, (counts.get(s) || 0) + 1);
+  });
+
+  if (counts.size === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  const entries = [['全部', baseList.length], ...Array.from(counts.entries())];
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = entries.map(([name, cnt]) => `
+    <button class="subcat-btn ${activeSubCat === name ? 'active' : ''}" type="button" data-subcat="${escapeHtml(name)}">
+      ${escapeHtml(name)} (${cnt})
+    </button>
+  `).join('');
+
+  wrap.querySelectorAll('.subcat-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeSubCat = btn.dataset.subcat;
+      catDisplayLimit = 30;
+      renderCategoryList();
+    });
+  });
+}
+
 function renderCategoryList() {
   const catId = activeCat;
   if (!catId) return;
@@ -289,7 +325,13 @@ function renderCategoryList() {
     ? tips.filter(t => t.saved || t.isPrivate)
     : tips.filter(t => t.cat === catId && !t.isPrivate);
 
-  const filtered = !q ? baseList : baseList.filter(t => {
+  renderSubCatTabs(baseList);
+
+  const subFiltered = (catId !== 'saved' && activeSubCat !== '全部')
+    ? baseList.filter(t => t.subCat === activeSubCat)
+    : baseList;
+
+  const filtered = !q ? subFiltered : subFiltered.filter(t => {
     const inRows = Array.isArray(t.rows)
       ? t.rows.some(r => `${r.what} ${r.use}`.toLowerCase().includes(q))
       : false;
@@ -299,6 +341,7 @@ function renderCategoryList() {
     return (
       t.title.toLowerCase().includes(q) ||
       t.oneLine.toLowerCase().includes(q) ||
+      (t.subCat || '').toLowerCase().includes(q) ||
       (t.keywords || []).some(k => k.toLowerCase().includes(q)) ||
       inRows ||
       inSteps
@@ -329,6 +372,7 @@ function renderCategoryList() {
 
 function openCategory(catId) {
   activeCat = catId;
+  activeSubCat = '全部';
   catDisplayLimit = 30;
   const meta = CATEGORY_META[catId];
   const baseCount = catId === 'saved'
