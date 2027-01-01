@@ -7,6 +7,7 @@ const CATEGORY_META = {
 };
 
 const LOCAL_STORAGE_KEY = 'life-book-tips-v1';
+const IMPORTANT_KEY = 'life-book-important-note';
 
 let tips = [];
 let mythGroups = [];
@@ -109,11 +110,28 @@ function exportBackup() {
 }
 
 function showOnly(viewName) {
-  ['home', 'category', 'detail', 'add', 'myths'].forEach(v => {
+  ['home', 'category', 'detail', 'add', 'myths', 'preface'].forEach(v => {
     document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
   });
   currentView = viewName;
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function openPrefaceView() {
+  const saved = localStorage.getItem(IMPORTANT_KEY) || '';
+  document.getElementById('important-input').value = saved;
+  showOnly('preface');
+}
+
+function saveImportantNote() {
+  const val = document.getElementById('important-input').value.trim();
+  if (val) {
+    localStorage.setItem(IMPORTANT_KEY, val);
+    showToast('已记在你的扉页上');
+  } else {
+    localStorage.removeItem(IMPORTANT_KEY);
+    showToast('已清空扉页留言');
+  }
 }
 
 function openMythsView() {
@@ -265,6 +283,15 @@ function openCategory(catId) {
   document.getElementById('cat-title').textContent = meta.title;
   document.getElementById('cat-desc').textContent = meta.desc;
   document.getElementById('btn-export-backup').classList.toggle('hidden', catId !== 'saved');
+
+  const importantEl = document.getElementById('my-important-banner');
+  const importantVal = (localStorage.getItem(IMPORTANT_KEY) || '').trim();
+  if (catId === 'saved' && importantVal) {
+    importantEl.innerHTML = `<span class="important-note-label">记在扉页 · 对我最重要的事</span>${escapeHtml(importantVal)}`;
+    importantEl.classList.remove('hidden');
+  } else {
+    importantEl.classList.add('hidden');
+  }
 
   const list = catId === 'saved'
     ? tips.filter(t => t.saved || t.isPrivate)
@@ -590,6 +617,9 @@ function bindEvents() {
   document.getElementById('btn-open-add').addEventListener('click', () => openAddView());
   document.getElementById('btn-open-myths').addEventListener('click', openMythsView);
   document.getElementById('btn-myths-back').addEventListener('click', goHome);
+  document.getElementById('btn-open-preface').addEventListener('click', openPrefaceView);
+  document.getElementById('btn-preface-back').addEventListener('click', goHome);
+  document.getElementById('btn-save-important').addEventListener('click', saveImportantNote);
   document.getElementById('btn-cat-back').addEventListener('click', goHome);
   document.getElementById('btn-export-backup').addEventListener('click', exportBackup);
   document.getElementById('btn-detail-back').addEventListener('click', goBackFromDetail);

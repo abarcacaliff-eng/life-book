@@ -12,7 +12,10 @@
     <!-- ==================== 视图 1：首页 ==================== -->
     <section id="view-home" class="view view-enter">
       <header class="top-header">
-        <h1 class="app-title">生活这本书</h1>
+        <div class="brand-block">
+          <h1 class="app-title">生活这本书</h1>
+          <p class="app-subtitle">把琐事变顺手，把时间留给当下</p>
+        </div>
         <div class="header-actions">
           <button id="btn-theme-toggle" class="icon-pill-btn" type="button" title="切换浅色/深色模式" aria-label="切换浅色/深色模式">
             🌙
@@ -101,6 +104,13 @@
           <h2 class="section-heading">最常翻看的办法</h2>
           <div id="home-featured-list" class="list-group"></div>
         </div>
+
+        <!-- 书页扉页引子：完整融入产品设计理念 -->
+        <button id="btn-open-preface" class="preface-teaser" type="button">
+          <div class="preface-teaser-label">序 · 致翻开这本书的你</div>
+          <p class="preface-teaser-quote">“生活不是一场求性价比的攻略副本。省下应付琐事的力气，去珍惜和享受当下的每一天。”</p>
+          <span class="preface-teaser-more">读一读这本书的初心 ›</span>
+        </button>
       </div>
     </section>
 
@@ -120,6 +130,8 @@
         <h2 id="cat-title" class="page-title"></h2>
         <p id="cat-desc" class="page-desc"></p>
       </div>
+
+      <div id="my-important-banner" class="important-note hidden"></div>
 
       <div id="cat-list" class="list-group"></div>
     </section>
@@ -213,6 +225,42 @@
       </div>
 
       <div id="myths-container" class="myths-groups"></div>
+    </section>
+
+    <!-- ==================== 视图 6：序 · 致翻开这本书的你 ==================== -->
+    <section id="view-preface" class="view view-enter hidden">
+      <nav class="sub-nav">
+        <button id="btn-preface-back" class="back-btn" type="button">
+          <span class="chevron" aria-hidden="true">‹</span>
+          <span>返回首页</span>
+        </button>
+      </nav>
+
+      <article class="preface-card">
+        <div class="preface-kicker">序 · 致翻开这本书的你</div>
+        <h2 class="preface-title">拿着生活这本书，去好好生活</h2>
+
+        <div class="preface-body">
+          <p>《生活这本书》不是让人“攻略生活”的所谓人生指南。</p>
+          <p>我们不希望人把生活当作一个副本，去提前找一条性价比最高的路径把它通关——因为提前预知一切的人生，和没有活过并没有什么区别。</p>
+          <p>我们真正想做的，是帮你把那些琐碎的日常打理顺手，让你能更珍惜、更从容地享受当下的每一天——<strong>花更多的时间去享受生活，而不是应付生活。</strong></p>
+          <p>生命很短暂。你不需要把全部注意力都花在赢得世俗意义上的成功，或者赢过身边的所有人。恰恰相反，在有限的生命里，去慢慢探索什么是对你来说真正重要的：是身边人吗？是健康吗？还是内心的踏实与幸福？</p>
+          <p>每个人对“重要”的定义都不一样，但每个人都很重要。</p>
+          <p class="preface-closing">希望你能拿着《生活这本书》，去好好生活。</p>
+        </div>
+
+        <div class="preface-reflect">
+          <label class="field">
+            <span class="field-label">留给自己的扉页 · 此刻，对你来说最重要的是什么？</span>
+            <input id="important-input" class="text-input" type="text"
+              placeholder="比如：家人的健康、好好吃一顿晚饭、不用赶时间的周末…" />
+          </label>
+          <div class="preface-reflect-actions">
+            <span class="preface-reflect-hint">写下后会安静留在你的「我的」页面顶部，随时可以改写</span>
+            <button id="btn-save-important" class="pill-btn pill-primary" type="button">记在扉页</button>
+          </div>
+        </div>
+      </article>
     </section>
 
   </div>
