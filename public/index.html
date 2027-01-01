@@ -87,14 +87,14 @@
           </button>
         </div>
 
-        <!-- 独立横条入口：30 个常见生活认知误区 -->
+        <!-- 独立横条入口：生活中的误区 -->
         <button id="btn-open-myths" class="myths-banner" type="button">
           <span class="cat-icon-badge myths-icon" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           </span>
           <span class="myths-banner-text">
-            <span class="cat-title">别再做错 · 30 个生活误区</span>
-            <span class="cat-desc">安全、饮食、急救、收纳与消费避坑</span>
+            <span class="cat-title">生活中的误区</span>
+            <span class="cat-desc">100+ 个习以为常却容易踩坑的常识纠偏</span>
           </span>
           <span class="list-row-arrow" aria-hidden="true">›</span>
         </button>
@@ -229,7 +229,7 @@
       </div>
     </section>
 
-    <!-- ==================== 视图 5：生活认知误区专区 ==================== -->
+    <!-- ==================== 视图 5：生活中的误区 ==================== -->
     <section id="view-myths" class="view view-enter hidden">
       <nav class="sub-nav">
         <button id="btn-myths-back" class="back-btn" type="button">
@@ -239,9 +239,17 @@
       </nav>
 
       <div class="page-intro">
-        <h2 class="page-title">别再做错 · 30 个生活误区</h2>
+        <h2 id="myths-page-title" class="page-title">生活中的误区</h2>
         <p class="page-desc">很多习以为常的做法其实正在伤身、费钱或添乱，对照避开</p>
       </div>
+
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="myths-search" type="text" autocomplete="off" placeholder="搜你想确认的误区，如：烫伤、鸡蛋、微波炉、熬夜…" />
+        <button id="myths-search-clear" class="search-clear hidden" type="button">清除</button>
+      </div>
+
+      <div id="myths-subtabs" class="subcat-tabs" role="tablist" aria-label="误区分组"></div>
 
       <div id="myths-container" class="myths-groups"></div>
     </section>
@@ -297,6 +305,6 @@
   <!-- 极简底部轻提示 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="/app.js?v=6"></script>
+  <script src="/app.js?v=7"></script>
 </body>
 </html>

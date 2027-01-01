@@ -40,6 +40,7 @@ let useServerApi = false;
 let currentView = 'home';
 let activeCat = null;
 let activeSubCat = '全部';
+let activeMythGroup = '全部';
 let catDisplayLimit = 30;
 let activeTipId = null;
 let currentBrowseIds = [];
@@ -163,24 +164,70 @@ function saveImportantNote() {
   }
 }
 
-function openMythsView() {
+function renderMythsView() {
+  const totalCount = mythGroups.reduce((acc, g) => acc + (g.items?.length || 0), 0);
+  const titleEl = document.getElementById('myths-page-title');
+  if (titleEl) titleEl.textContent = `生活中的误区（${totalCount}）`;
+
+  const tabsEl = document.getElementById('myths-subtabs');
+  const tabItems = [['全部', totalCount], ...mythGroups.map(g => [g.group, (g.items || []).length])];
+  tabsEl.innerHTML = tabItems.map(([name, cnt]) => `
+    <button class="subcat-btn ${activeMythGroup === name ? 'active' : ''}" type="button" data-mgroup="${escapeHtml(name)}">
+      ${escapeHtml(name)} (${cnt})
+    </button>
+  `).join('');
+
+  tabsEl.querySelectorAll('.subcat-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeMythGroup = btn.dataset.mgroup;
+      renderMythsView();
+    });
+  });
+
+  const searchInput = document.getElementById('myths-search');
+  const q = (searchInput?.value || '').trim().toLowerCase();
+  document.getElementById('myths-search-clear').classList.toggle('hidden', !q);
+
+  const visibleGroups = mythGroups
+    .filter(g => activeMythGroup === '全部' || g.group === activeMythGroup)
+    .map(g => {
+      const items = !q ? (g.items || []) : (g.items || []).filter(item => {
+        const text = `${item.wrong} ${item.right} ${g.group}`.toLowerCase();
+        return expandQueryTerms(q).every(tg => tg.variants.some(v => text.includes(v)));
+      });
+      return { group: g.group, items };
+    })
+    .filter(g => g.items.length > 0);
+
   const container = document.getElementById('myths-container');
-  container.innerHTML = mythGroups.map(g => `
+  if (visibleGroups.length === 0) {
+    container.innerHTML = `<div class="empty-card"><p>没有找到关于“${escapeHtml(q)}”的误区</p></div>`;
+    return;
+  }
+
+  container.innerHTML = visibleGroups.map(g => `
     <div class="section-block">
-      <h3 class="section-heading">${escapeHtml(g.group)}</h3>
+      <h3 class="section-heading">${escapeHtml(g.group)}（${g.items.length}）</h3>
       <div class="list-group">
         ${g.items.map(item => `
           <div class="myth-card">
             <div class="myth-wrong">
               <span class="myth-tag-wrong">误区</span>
-              <span>${escapeHtml(item.wrong)}</span>
+              <span>${q ? highlightText(item.wrong, q) : escapeHtml(item.wrong)}</span>
             </div>
-            <div class="myth-right">${escapeHtml(item.right)}</div>
+            <div class="myth-right">${q ? highlightText(item.right, q) : escapeHtml(item.right)}</div>
           </div>
         `).join('')}
       </div>
     </div>
   `).join('');
+}
+
+function openMythsView() {
+  activeMythGroup = '全部';
+  const searchInput = document.getElementById('myths-search');
+  if (searchInput) searchInput.value = '';
+  renderMythsView();
   showOnly('myths');
 }
 
@@ -859,6 +906,13 @@ function bindEvents() {
   document.getElementById('btn-open-add').addEventListener('click', () => openAddView());
   document.getElementById('btn-open-myths').addEventListener('click', openMythsView);
   document.getElementById('btn-myths-back').addEventListener('click', goHome);
+  const mythsSearch = document.getElementById('myths-search');
+  mythsSearch.addEventListener('input', renderMythsView);
+  document.getElementById('myths-search-clear').addEventListener('click', () => {
+    mythsSearch.value = '';
+    renderMythsView();
+    mythsSearch.focus();
+  });
   document.getElementById('btn-open-preface').addEventListener('click', openPrefaceView);
   document.getElementById('btn-preface-back').addEventListener('click', goHome);
   document.getElementById('btn-save-important').addEventListener('click', saveImportantNote);
